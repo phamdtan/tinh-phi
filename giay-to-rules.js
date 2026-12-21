@@ -31,7 +31,7 @@ function validDate(d, m, y) { return d >= 1 && d <= 31 && m >= 1 && m <= 12 && y
 function findDates(s) {
   const n = norm(s), out = [];
   const short = /(?<!\d)(\d{1,2})\s?[\/\-.]\s?(\d{1,2})\s?[\/\-.]\s?(\d{4})(?!\d)/g;
-  const long = /ngay\s*(?:\/\s*date)?\s*[:.]?\s*(\d{1,2})\s*,?\s*thang\s*(?:\/\s*month)?\s*[:.]?\s*(\d{1,2})\s*,?\s*nam\s*(?:\/\s*year)?\s*[:.]?\s*(\d{4})/g;
+  const long = /ngay\s*(?:\/\s*\w+)?\s*[:.]?\s*(\d{1,2})\s*,?\s*thang\s*(?:\/\s*\w+)?\s*[:.]?\s*(\d{1,2})\s*,?\s*nam\s*(?:\/\s*\w+)?\s*[:.]?\s*(\d{4})/g;
   for (const re of [short, long]) for (const m of n.matchAll(re)) {
     const [d, mo, y] = [+m[1], +m[2], +m[3]];
     if (validDate(d, mo, y)) out.push({ str: `${pad(d)}/${pad(mo)}/${y}`, idx: m.index, t: new Date(y, mo - 1, d).getTime() });
@@ -115,6 +115,7 @@ function classHeader(line) {
 function licenseParts(text) {
   const lines = text.split("\n");
   const heads = lines.map((l, i) => ({ i, cls: classHeader(l) })).filter(h => h.cls);
+  if (heads.length === 1) return WANTED.has(heads[0].cls) ? [{ cls: heads[0].cls, text }] : [];
   if (heads.length) {
     return heads.map((h, k) => ({ cls: h.cls, text: lines.slice(h.i, k + 1 < heads.length ? heads[k + 1].i : lines.length).join("\n") }))
                 .filter(p => WANTED.has(p.cls));
@@ -146,7 +147,7 @@ function addressAfter(text, labelRe) {
     if (!m.length) continue;
     const last = m[m.length - 1];
     const parts = [];
-    const first = lines[i].slice(last.index + last[0].length).replace(/^[\s:\/.\-–]+/, "").replace(/^place\s*of\s*residence\s*[:.]?\s*/i, "").trim();
+    const first = lines[i].slice(last.index + last[0].length).replace(/^[\s:\/.\-–]+/, "").replace(/^place\s*of\s*resid\w*\s*[:.]?\s*/i, "").trim();
     if (first) parts.push(first);
     for (let j = i + 1; j < lines.length && parts.length < 3; j++) {
       let l = lines[j];
@@ -162,7 +163,8 @@ function addressAfter(text, labelRe) {
     }
     // a new line that starts a ward/district/city gets a comma: "214 Bạch Đằng" + "Phường 24" → "214 Bạch Đằng, Phường 24"
     const ADMIN = /^(phuong|xa|thi\s*tran|thi\s*xa|quan|huyen|thanh\s*pho|tinh|tp\b|p\.|q\.|to\s*\d|khu\s*pho|ap\b|thon\b)/;
-    const v = parts.reduce((acc, l, i) => !i ? l : acc + (ADMIN.test(norm(l)) && !/,\s*$/.test(acc) ? ", " : " ") + l, "").replace(/\s*,\s*,+/g, ",").replace(/\s*,\s*/g, ", ").replace(/\s+/g, " ").replace(/[,\s]+$/, "").trim();
+    const v = parts.reduce((acc, l, i) => !i ? l : acc + (ADMIN.test(norm(l)) && !/,\s*$/.test(acc) ? ", " : " ") + l, "").replace(/\s*,\s*,+/g, ",").replace(/\s*,\s*/g, ", ").replace(/\s+/g, " ").replace(/[,\s]+$/, "").trim()
+      .replace(/([\p{L}\d.])\s+(?=(Phường|Xã|Quận|Huyện|Thị trấn)\s)/gu, "$1, ");
     if (v.length >= 5) return v;
   }
   return "";
@@ -270,7 +272,7 @@ function extract(photos) {
   r.idDate = first(of("id"), t => afterLabel(t, L.issue, firstDate)) || first(of("id"), t => guessIssueDate(t, r.dob));
   // Best class-B license: a known B/B1/B2 class beats an unknown class, then the most recent issue date.
   const lics = of("license").flatMap(licenseParts).map(p => licenseInfo(p, r.dob)).filter(l => l.no || l.date)
-    .sort((a, b) => (!!b.cls - !!a.cls) || (b.t - a.t));
+    .sort((a, b) => (!!b.no - !!a.no) || (!!b.cls - !!a.cls) || (b.t - a.t));
   const lic = lics[0];
   r.licNo = lic ? lic.no : first(of("other").filter(t => !r.idNo || !t.includes(r.idNo)), t => digits(t, [12]));
   r.licDate = lic ? lic.date : "";
