@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Tính phí">
+<title>Giấy tờ khách</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" href="icon-192.png">
+<meta name="theme-color" content="#2f6fed">
+<style>
+  :root { --bg:#f2f3f7; --card:#fff; --ink:#1c1f26; --muted:#6b7280; --line:#e2e5ea; --accent:#2f6fed; --ok:#16803c; --warn:#c2410c; --manual:#eef3ff; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#000; --card:#1c1c1e; --ink:#f2f2f7; --muted:#98989f; --line:#2c2c2e; --accent:#0a84ff; --ok:#30d158; --warn:#ff9f0a; --manual:#14213d; }
+  }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  body { margin:0; font:17px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background:var(--bg); color:var(--ink); }
+  main { max-width:520px; margin:0 auto; padding:calc(10px + env(safe-area-inset-top)) 16px calc(96px + env(safe-area-inset-bottom)); }
+  .top { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+  .nav { color:var(--accent); text-decoration:none; font-size:17px; padding:8px 0; }
+  h1 { font-size:28px; margin:2px 4px 14px; }
+  .group { background:var(--card); border-radius:14px; overflow:hidden; margin-bottom:20px; }
+  .gtitle { font-size:13px; text-transform:uppercase; letter-spacing:.04em; color:var(--muted); margin:0 16px 6px; display:flex; justify-content:space-between; }
+  .gtitle a { color:var(--accent); text-decoration:none; text-transform:none; letter-spacing:0; font-size:15px; }
+  .f { display:flex; align-items:center; gap:8px; padding:9px 8px 9px 16px; border-bottom:1px solid var(--line); }
+  .f:last-child { border-bottom:none; }
+  .f.manual { background:var(--manual); }
+  .f > div { flex:1; min-width:0; }
+  .f label { display:block; font-size:13px; color:var(--muted); }
+  .f label small { margin-left:6px; color:var(--accent); }
+  .f label small.warn { color:var(--warn); }
+  .f input { width:100%; font:inherit; border:none; background:transparent; color:var(--ink); outline:none; padding:2px 0; }
+  .f input::placeholder { color:var(--muted); opacity:.6; }
+  .f.computed input { font-weight:700; }
+  .f button { flex:0 0 auto; font:600 14px -apple-system, sans-serif; color:var(--accent); background:transparent; border:1px solid var(--line); border-radius:8px; padding:7px 10px; }
+  .f button.done { color:var(--ok); border-color:var(--ok); }
+  button { font:inherit; font-weight:600; border:none; border-radius:12px; padding:14px; cursor:pointer; }
+  button:disabled { opacity:.4; }
+  .primary { background:var(--accent); color:#fff; }
+  .secondary { background:var(--card); color:var(--accent); }
+  .row { display:flex; gap:10px; margin-bottom:10px; }
+  .row > * { flex:1; }
+  .hint { font-size:14px; color:var(--muted); margin:-2px 6px 18px; }
+  .hint.err { color:var(--warn); }
+  .photos .p { padding:10px 16px; border-bottom:1px solid var(--line); font-size:15px; }
+  .photos .p:last-child { border-bottom:none; }
+  .photos summary { cursor:pointer; display:flex; justify-content:space-between; gap:8px; }
+  .photos summary span { color:var(--muted); }
+  .photos pre { white-space:pre-wrap; font:13px/1.4 ui-monospace, monospace; color:var(--muted); margin:8px 0 0; }
+  .photos .x { color:var(--warn); background:none; border:none; padding:0 4px; font-size:15px; }
+  textarea { width:100%; min-height:120px; font:15px/1.4 -apple-system, sans-serif; border:none; padding:12px 16px; background:transparent; color:var(--ink); outline:none; resize:vertical; }
+  .bar { position:fixed; left:0; right:0; bottom:0; z-index:5; background:color-mix(in srgb, var(--bg) 88%, transparent);
+         -webkit-backdrop-filter:blur(14px); backdrop-filter:blur(14px); border-top:1px solid var(--line);
+         padding:8px 12px calc(8px + env(safe-area-inset-bottom)); }
+  .bar .inner { max-width:520px; margin:0 auto; }
+  .checks { display:flex; gap:12px; font-size:12px; color:var(--muted); margin:0 4px 6px; min-height:16px; }
+  .checks .done { color:var(--ok); }
+  .bar .row { margin:0; }
+  .bar button { padding:12px 6px; font-size:16px; }
+  #status { font-size:13px; color:var(--muted); margin:0 4px 6px; }
+  .empty-note { padding:14px 16px; color:var(--muted); font-size:15px; }
+</style>
+</head>
+<body>
+<main>
+  <div class="top">
+    <a class="nav" href="./">‹ Tính phí</a>
+    <button id="newCust" class="secondary" style="padding:8px 12px;font-size:15px;color:var(--warn)">Khách mới</button>
+  </div>
+  <h1>Giấy tờ khách</h1>
+
+  <div class="row">
+    <button id="runShortcut" class="primary">📷 Đọc giấy tờ</button>
+    <button id="paste" class="secondary">📋 Dán chữ</button>
+  </div>
+  <p class="hint" id="hint">Bấm <b>Đọc giấy tờ</b> → chọn ảnh CCCD, GPLX, đơn thuê (tối đa 10). Phím tắt đọc chữ trên iPhone rồi mở lại trang này.</p>
+
+  <p class="gtitle"><span id="photoCount">Ảnh đã đọc</span></p>
+  <div class="group photos" id="photos"><div class="empty-note">Chưa có ảnh.</div></div>
+
+  <div id="fields"></div>
+
+  <details class="group" style="padding:0">
+    <summary style="padding:12px 16px;color:var(--accent);cursor:pointer">Dán chữ thủ công</summary>
+    <textarea id="manualText" placeholder="Dán chữ đọc từ ảnh vào đây. Nhiều ảnh: cách nhau bằng một dòng @@@"></textarea>
+    <div style="padding:0 16px 14px"><button id="addManual" class="secondary" style="width:100%;background:var(--bg)">Thêm vào</button></div>
+  </details>
+</main>
+
+<div class="bar"><div class="inner">
+  <div class="checks" id="checks"></div>
+  <div class="row">
+    <button id="copyAll" class="secondary">Copy tất cả</button>
+    <button id="cal" class="primary">📅 Lịch</button>
+    <button id="msg" class="primary">💬 Tin nhắn</button>
+  </div>
+</div></div>
+
+<script src="giay-to-rules.js"></script>
+<script>
+const SHORTCUT = "Đọc giấy tờ";
+const MESSAGE_TO = "+84786268531";
+const SEP = /\n?\s*@@@\s*\n?/;            // the Shortcut puts @@@ between photos
+const FIELDS = [
+  { key:"name",       vi:"Họ và tên" },
+  { key:"dob",        vi:"Ngày sinh" },
+  { key:"idNo",       vi:"Số CCCD/CMND", num:true },
+  { key:"idDate",     vi:"Ngày cấp CCCD" },
+  { key:"residence",  vi:"Nơi cư trú" },
+  { key:"contact",    vi:"Địa chỉ liên lạc" },
+  { key:"licNo",      vi:"Số GPLX", num:true },
+  { key:"licDate",    vi:"Ngày cấp GPLX" },
+  { key:"phone",      vi:"Số điện thoại", tel:true },
+  { key:"start",      vi:"Nhận xe", ph:"10:30 25/12/2026" },
+  { key:"end",        vi:"Trả xe", ph:"10:30 27/12/2026" },
+  { key:"days",       vi:"Số ngày thuê", digits:true },
+  { key:"delivery",   vi:"Địa chỉ giao xe", manual:true, text:true, ph:"184 Nguyễn Xí, Bình Thạnh, TP.HCM" },
+  { key:"unitPrice",  vi:"Đơn giá thuê", money:true },
+  { key:"total",      vi:"Thành tiền", money:true },
+  { key:"deposit",    vi:"Thanh toán giữ chỗ", money:true },
+  { key:"onPickup",   vi:"Thanh toán khi nhận xe", money:true },
+  { key:"ownerWallet",vi:"Số tiền cộng ví chủ xe", money:true },
+  { key:"surcharge",  vi:"Phụ thu giao sớm/trả muộn", manual:true, digits:true },
+  { key:"remaining",  vi:"Tổng thanh toán còn lại", computed:true },
+];
+const SECTIONS = { name:"Khách hàng & giấy tờ", start:"Thời gian thuê", unitPrice:"Giá thuê xe" };
+const $ = id => document.getElementById(id);
+const STORE = "giay-to";
+let state = { photos: [], values: {}, edited: [] };       // kept on this phone only (localStorage)
+try { state = Object.assign(state, JSON.parse(localStorage.getItem(STORE)) || {}); } catch {}
+const save = () => localStorage.setItem(STORE, JSON.stringify(state));
+const edited = () => new Set(state.edited);
+
+// ---------- Fields ----------
+$("fields").innerHTML = FIELDS.map((f, i) => {
+  const head = SECTIONS[f.key] ? `${i ? "</div>" : ""}<p class="gtitle"><span>${SECTIONS[f.key]}</span>${f.key === "name" ? '<a href="#" id="copyCust">Copy</a>' : ""}</p><div class="group">` : "";
+  const mode = f.money || f.digits || f.num ? ' inputmode="numeric"' : f.tel ? ' inputmode="tel"' : "";
+  return `${head}<div class="f${f.manual ? " manual" : ""}${f.computed ? " computed" : ""}">
+    <div><label for="f_${f.key}">${f.vi}<small id="n_${f.key}">${f.manual ? "nhập tay" : f.computed ? "tự tính" : ""}</small></label>
+    <input id="f_${f.key}"${mode} autocomplete="off" autocorrect="off" spellcheck="false"${f.computed ? " readonly" : ""}${f.ph ? ` placeholder="${f.ph}"` : ""}></div>
+    <button data-copy="${f.key}">Copy</button></div>`;
+}).join("") + "</div>";
+
+FIELDS.forEach(f => $("f_" + f.key).addEventListener("input", e => {
+  if (f.money || f.digits) e.target.value = e.target.value.replace(/[^\d-]/g, "");
+  if (!state.edited.includes(f.key)) state.edited.push(f.key);
+  if ((f.key === "start" || f.key === "end") && !edited().has("days")) {
+    const d = daysBetween($("f_start").value, $("f_end").value); if (d) $("f_days").value = d;
+  }
+  afterChange();
+}));
+function updateRemaining() {
+  const d = id => $("f_" + id).value.replace(/[^\d-]/g, "");
+  $("f_remaining").value = d("surcharge") ? String(+(d("onPickup") || 0) + +d("surcharge")) : d("onPickup");
+}
+function afterChange() {
+  updateRemaining();
+  state.values = Object.fromEntries(FIELDS.map(f => [f.key, $("f_" + f.key).value]));
+  save(); renderChecks();
+  const any = FIELDS.some(f => $("f_" + f.key).value);
+  $("copyAll").disabled = $("cal").disabled = $("msg").disabled = !any;
+}
+
+// ---------- Photos (text read by the Shortcut) ----------
+const TYPE_LABEL = { id:"CCCD", license:"GPLX", booking:"Đơn thuê", other:"Khác" };
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;" }[c]));
+function renderPhotos() {
+  const ps = state.photos;
+  $("photoCount").textContent = ps.length ? `Ảnh đã đọc (${ps.length})` : "Ảnh đã đọc";
+  $("photos").innerHTML = ps.length ? ps.map((p, i) => `<div class="p"><details><summary><b>Ảnh ${i + 1} · ${TYPE_LABEL[p.type]}</b>
+      <span>${p.text.split("\n").length} dòng <button class="x" data-del="${i}" aria-label="Xoá ảnh ${i + 1}">✕</button></span></summary>
+      <pre>${esc(p.text)}</pre></details></div>`).join("") : '<div class="empty-note">Chưa có ảnh.</div>';
+}
+$("photos").onclick = e => {
+  const i = e.target.dataset.del; if (i === undefined) return;
+  e.preventDefault(); state.photos.splice(+i, 1); renderPhotos(); fill();
+};
+function addTexts(raw) {
+  const texts = raw.replace(/\r\n?/g, "\n").split(SEP).map(t => t.trim()).filter(Boolean);
+  texts.forEach(text => state.photos.push({ text, type: classify(text), state: "done" }));
+  renderPhotos(); fill();
+  return texts.length;
+}
+// Run the rules over all photos; fields the user typed in, manual and computed fields are left alone.
+function fill() {
+  const r = extract(state.photos), ed = edited();
+  FIELDS.forEach(f => { if (!f.manual && !f.computed && !ed.has(f.key)) $("f_" + f.key).value = r[f.key] || ""; });
+  const note = $("n_licNo");
+  note.textContent = r.licClass ? `Hạng ${r.licClass}` : r.licSkipped ? "không thấy hạng B/B1/B2" : "";
+  note.className = r.licSkipped ? "warn" : "";
+  afterChange();
+}
+
+// ---------- Getting the text in ----------
+$("runShortcut").onclick = () => { location.href = "shortcuts://run-shortcut?name=" + encodeURIComponent(SHORTCUT); };
+const hint = (t, err) => { $("hint").innerHTML = t; $("hint").className = "hint" + (err ? " err" : ""); };
+$("paste").onclick = async () => {
+  try {
+    const t = await navigator.clipboard.readText();
+    if (!t.trim()) return hint("Bộ nhớ tạm đang trống.", true);
+    hint(`Đã thêm ${addTexts(t)} ảnh từ bộ nhớ tạm.`);
+  } catch { hint("Không đọc được bộ nhớ tạm — dùng ô <b>Dán chữ thủ công</b> bên dưới.", true); }
+};
+$("addManual").onclick = () => {
+  const t = $("manualText").value; if (!t.trim()) return;
+  hint(`Đã thêm ${addTexts(t)} ảnh.`); $("manualText").value = ""; $("manualText").closest("details").open = false;
+};
+// The Shortcut opens …/giay-to.html#t=<text>. The text stays on the phone: the part after # is never sent to the server.
+function fromLink() {
+  const m = location.hash.match(/^#t=([\s\S]*)$/);
+  if (!m) return;
+  let t = ""; try { t = decodeURIComponent(m[1].replace(/\+/g, "%20")); } catch { t = m[1]; }
+  history.replaceState(null, "", location.pathname);       // drop the text from the address bar / history
+  if (t.trim()) hint(`✓ Đã đọc ${addTexts(t)} ảnh từ phím tắt.`);
+}
+window.addEventListener("hashchange", fromLink);
+
+// ---------- Copy ----------
+async function copyText(text, btn) {
+  try { await navigator.clipboard.writeText(text); }
+  catch { const ta = document.createElement("textarea"); ta.value = text; document.body.append(ta); ta.select(); document.execCommand("copy"); ta.remove(); }
+  if (btn) { const old = btn.textContent; btn.textContent = "✓"; btn.classList.add("done"); setTimeout(() => { btn.textContent = old; btn.classList.remove("done"); }, 1200); }
+}
+$("fields").addEventListener("click", e => {
+  const k = e.target.dataset.copy; if (k) copyText($("f_" + k).value, e.target);
+  if (e.target.id === "copyCust") { e.preventDefault(); copyText(FIELDS.slice(0, 9).map(f => `${f.vi}: ${$("f_" + f.key).value}`).join("\n"), e.target); }
+});
+$("copyAll").onclick = e => copyText(FIELDS.map(f => `${f.vi}: ${$("f_" + f.key).value}`).join("\n"), e.target);
+
+// ---------- Event text (same as the Mac app) ----------
+const pad2 = n => String(n).padStart(2, "0");
+const vnd = s => { const d = (s || "").replace(/[^\d-]/g, ""); return d ? d.replace(/\B(?=(\d{3})+(?!\d))/g, " ") + " VND" : "—"; };
+function parseVN(s) {   // "10:30 25/12/2026" → {y,mo,d,h,mi}
+  const m = (s || "").match(/(\d{1,2})\s*[:h]\s*(\d{2})?\D+(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{4})/);
+  return m ? { h:+m[1], mi:+(m[2] || 0), d:+m[3], mo:+m[4], y:+m[5] } : null;
+}
+function eventInfo() {
+  const v = k => $("f_" + k).value.trim();
+  const name = v("name").toUpperCase(), a = parseVN(v("start")), b = parseVN(v("end"));
+  if (!name) throw "Chưa có Họ và tên.";
+  if (!a || !b) throw "Cần Nhận xe và Trả xe dạng giờ:phút ngày/tháng/năm.";
+  const utc = t => Date.UTC(t.y, t.mo - 1, t.d, t.h - 7, t.mi);          // Vietnam time = UTC+7, all year
+  if (utc(b) <= utc(a)) throw "Trả xe phải sau Nhận xe.";
+  const short = t => `${pad2(t.d)}-${pad2(t.mo)} ${pad2(t.h)}:${pad2(t.mi)}`;
+  const title = `${name} ${short(a)} -> ${short(b)}`;
+  const notes = [
+    `Khách: ${name}`, `SĐT: ${v("phone") || "—"}`, `Số ngày thuê: ${v("days") ? pad2(+v("days")) : "—"}`, "",
+    `Thành tiền: ${vnd(v("total"))}`, `Đã giữ chỗ: ${vnd(v("deposit"))}`, `Thu khi nhận xe: ${vnd(v("onPickup"))}`,
+    `Số tiền cộng ví chủ xe: ${vnd(v("ownerWallet"))}`, `Phụ thu giao sớm/trả muộn: ${vnd(v("surcharge"))}`,
+    `Tổng thanh toán còn lại: ${vnd(v("remaining"))}`,
+  ].join("\n");
+  return { title, notes, start: utc(a), end: utc(b) };
+}
+
+// ---------- Calendar: an .ics event, which iPhone offers to add to Calendar ----------
+function buildIcs(ev) {
+  const z = t => new Date(t).toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
+  const escT = s => s.replace(/\\/g, "\\\\").replace(/\n/g, "\\n").replace(/[,;]/g, m => "\\" + m);
+  const fold = line => {             // lines over 75 bytes continue on the next line with a space
+    const enc = new TextEncoder(); let out = "", cur = "", n = 0;
+    for (const ch of line) { const b = enc.encode(ch).length; if (n + b > 73) { out += cur + "\r\n "; cur = ""; n = 1; } cur += ch; n += b; }
+    return out + cur;
+  };
+  const alarm = (trig, desc) => ["BEGIN:VALARM", "ACTION:DISPLAY", `DESCRIPTION:${escT(desc)}`, `TRIGGER:${trig}`, "END:VALARM"];
+  return ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//tinh-phi//giay-to//VI", "CALSCALE:GREGORIAN", "METHOD:PUBLISH",
+    "BEGIN:VEVENT", `UID:${ev.start}-${Math.random().toString(36).slice(2)}@tinh-phi`, `DTSTAMP:${z(Date.now())}`,
+    `DTSTART:${z(ev.start)}`, `DTEND:${z(ev.end)}`, `SUMMARY:${escT(ev.title)}`, `DESCRIPTION:${escT(ev.notes)}`,
+    ...alarm("-P1D", ev.title), ...alarm("-PT4H", ev.title), ...alarm("-PT1H", ev.title),
+    "END:VEVENT", "END:VCALENDAR"].map(fold).join("\r\n") + "\r\n";
+}
+async function openIcs(ics) {
+  // Preferred: the offline helper (sw.js) serves the event as ./event.ics from this phone's own storage.
+  const sw = navigator.serviceWorker && navigator.serviceWorker.controller;
+  if (sw && "caches" in window) {
+    const c = await caches.open("tinh-phi-ics");
+    await c.put("event.ics", new Response(ics, { headers: { "Content-Type": "text/calendar; charset=utf-8" } }));
+    location.href = "event.ics?v=" + Date.now();
+  } else {
+    location.href = "data:text/calendar;charset=utf-8," + encodeURIComponent(ics);
+  }
+}
+
+// ---------- Done checklist per customer ----------
+const CHECKS = [["cal", "Lịch"], ["msg", "Tin nhắn"]];
+const custKey = () => ["name", "start", "end"].map(k => $("f_" + k).value.trim().toUpperCase()).join("|");
+const loadDone = () => { const k = custKey(); if (k === "||") return {}; try { return JSON.parse(localStorage.getItem("done:" + k)) || {}; } catch { return {}; } };
+function markDone(what) {
+  const k = custKey(); if (k === "||") return;
+  const d = loadDone(); d[what] = new Date().toLocaleString("vi-VN", { hour:"2-digit", minute:"2-digit", day:"2-digit", month:"2-digit" });
+  localStorage.setItem("done:" + k, JSON.stringify(d)); renderChecks();
+}
+function renderChecks() {
+  const d = loadDone();
+  $("checks").innerHTML = custKey() === "||" ? "" : CHECKS.map(([k, l]) => d[k] ? `<span class="done">✓ ${l} · ${d[k]}</span>` : `<span>○ ${l}</span>`).join("");
+}
+const againOk = (what, text) => { const t = loadDone()[what]; return !t || confirm(`${text} cho khách này lúc ${t}.\nLàm lại sẽ tạo bản trùng. Vẫn tiếp tục?`); };
+
+$("cal").onclick = async () => {
+  let ev; try { ev = eventInfo(); } catch (e) { return alert(e); }
+  if (!againOk("cal", "Đã thêm vào Lịch")) return;
+  markDone("cal");
+  await openIcs(buildIcs(ev));
+};
+$("msg").onclick = () => {
+  let ev; try { ev = eventInfo(); } catch (e) { return alert(e); }
+  if (!againOk("msg", "Đã soạn tin nhắn")) return;
+  markDone("msg");
+  location.href = `sms:${MESSAGE_TO}&body=` + encodeURIComponent(ev.title + "\n\n" + ev.notes);
+};
+
+// ---------- New customer ----------
+$("newCust").onclick = () => {
+  if (!confirm("Xoá ảnh và toàn bộ thông tin để nhập khách mới?")) return;
+  state = { photos: [], values: {}, edited: [] }; save();
+  FIELDS.forEach(f => $("f_" + f.key).value = "");
+  renderPhotos(); fill(); hint("Đã xoá. Bấm <b>Đọc giấy tờ</b> cho khách mới.");
+};
+
+// ---------- Start ----------
+FIELDS.forEach(f => { $("f_" + f.key).value = state.values[f.key] || ""; });
+renderPhotos(); fill(); fromLink();
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+</script>
+</body>
+</html>
