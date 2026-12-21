@@ -85,7 +85,7 @@
 
   <details class="group" style="padding:0">
     <summary style="padding:12px 16px;color:var(--accent);cursor:pointer">Dán chữ thủ công</summary>
-    <textarea id="manualText" placeholder="Dán chữ đọc từ ảnh vào đây. Nhiều ảnh: cách nhau bằng một dòng @@@"></textarea>
+    <textarea id="manualText" placeholder="Thêm chữ của ảnh vào khách hiện tại. Nhiều ảnh: cách nhau bằng một dòng @@@"></textarea>
     <div style="padding:0 16px 14px"><button id="addManual" class="secondary" style="width:100%;background:var(--bg)">Thêm vào</button></div>
   </details>
 </main>
@@ -178,7 +178,9 @@ $("photos").onclick = e => {
   const i = e.target.dataset.del; if (i === undefined) return;
   e.preventDefault(); state.photos.splice(+i, 1); renderPhotos(); fill();
 };
-function addTexts(raw) {
+// fresh = a new customer: the previous photos and fields are cleared first (Shortcut and "Dán chữ").
+function addTexts(raw, fresh) {
+  if (fresh) { state = { photos: [], values: {}, edited: [] }; FIELDS.forEach(f => $("f_" + f.key).value = ""); }
   const texts = raw.replace(/\r\n?/g, "\n").split(SEP).map(t => t.trim()).filter(Boolean);
   texts.forEach(text => state.photos.push({ text, type: classify(text), state: "done" }));
   renderPhotos(); fill();
@@ -201,7 +203,7 @@ $("paste").onclick = async () => {
   try {
     const t = await navigator.clipboard.readText();
     if (!t.trim()) return hint("Bộ nhớ tạm đang trống.", true);
-    hint(`Đã thêm ${addTexts(t)} ảnh từ bộ nhớ tạm.`);
+    hint(`✓ Đã đọc ${addTexts(t, true)} ảnh từ bộ nhớ tạm (khách mới).`);
   } catch { hint("Không đọc được bộ nhớ tạm — dùng ô <b>Dán chữ thủ công</b> bên dưới.", true); }
 };
 $("addManual").onclick = () => {
@@ -214,7 +216,7 @@ function fromLink() {
   if (!m) return;
   let t = ""; try { t = decodeURIComponent(m[1].replace(/\+/g, "%20")); } catch { t = m[1]; }
   history.replaceState(null, "", location.pathname);       // drop the text from the address bar / history
-  if (t.trim()) hint(`✓ Đã đọc ${addTexts(t)} ảnh từ phím tắt.`);
+  if (t.trim()) hint(`✓ Đã đọc ${addTexts(t, true)} ảnh từ phím tắt (khách mới).`);
 }
 window.addEventListener("hashchange", fromLink);
 
