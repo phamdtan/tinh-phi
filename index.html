@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Tính phí">
+<title>Tính phí trả xe</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" href="icon-192.png">
+<meta name="theme-color" content="#2f6fed">
+<style>
+  :root { --bg:#f2f3f7; --card:#fff; --ink:#1c1f26; --muted:#6b7280; --line:#e2e5ea; --accent:#2f6fed; --ok:#16803c; --warn:#c2410c; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#000; --card:#1c1c1e; --ink:#f2f2f7; --muted:#98989f; --line:#2c2c2e; --accent:#0a84ff; --ok:#30d158; --warn:#ff9f0a; }
+  }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  body { margin:0; font:17px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background:var(--bg); color:var(--ink); }
+  main { max-width:520px; margin:0 auto; padding:calc(16px + env(safe-area-inset-top)) 16px calc(24px + env(safe-area-inset-bottom)); }
+  h1 { font-size:28px; margin:8px 4px 16px; }
+  .group { background:var(--card); border-radius:14px; overflow:hidden; margin-bottom:20px; }
+  .gtitle { font-size:13px; text-transform:uppercase; letter-spacing:.04em; color:var(--muted); margin:0 16px 6px; }
+  label.row { display:flex; align-items:center; gap:12px; padding:12px 16px; border-bottom:1px solid var(--line); }
+  label.row:last-child { border-bottom:none; }
+  label.row span { flex:1; }
+  label.row input { width:52%; text-align:right; font:inherit; border:none; background:transparent; color:var(--ink); outline:none; }
+  label.row em { font-style:normal; color:var(--muted); font-size:15px; width:34px; }
+  .calc { display:flex; justify-content:space-between; padding:12px 16px; border-bottom:1px solid var(--line); }
+  .calc:last-child { border-bottom:none; }
+  .calc b { font-variant-numeric:tabular-nums; }
+  .calc.total { font-size:19px; }
+  .calc.total b { color:var(--accent); }
+  .warn { color:var(--warn); font-size:14px; padding:0 16px 12px; display:none; }
+  pre { margin:0; padding:14px 16px; white-space:pre-wrap; font:16px/1.5 -apple-system, sans-serif; }
+  .buttons { display:flex; gap:10px; }
+  button { flex:1; font:inherit; font-weight:600; padding:14px; border-radius:12px; border:none; cursor:pointer; }
+  #copy { background:var(--accent); color:#fff; }
+  #copy.done { background:var(--ok); }
+  #reset { flex:0 0 auto; background:var(--card); color:var(--warn); }
+  .secondary { background:var(--card); color:var(--accent); }
+  .buttons + .buttons { margin-top:10px; }
+  .qrmini { display:block; width:140px; height:140px; margin:0 16px 14px; border-radius:8px; background:#fff; }
+  #qrview { position:fixed; inset:0; z-index:10; display:none; flex-direction:column; align-items:center; justify-content:center; gap:14px;
+            background:#fff; color:#111; text-align:center; padding:24px; }
+  #qrview.open { display:flex; }
+  #qrview canvas { width:min(80vw, 380px); height:auto; image-rendering:pixelated; }
+  .qrmini { image-rendering:pixelated; }
+  #qrview .who { font-size:20px; font-weight:700; }
+  #qrview .acct { font-size:18px; color:#444; }
+  #qrview .amt { font-size:26px; font-weight:800; color:#c2002f; }
+  #qrview .hint { font-size:14px; color:#888; margin-top:10px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Tính phí trả xe</h1>
+
+  <p class="gtitle">Nhập</p>
+  <div class="group">
+    <label class="row"><span>Tiền thuê còn lại</span><input id="remaining" inputmode="numeric" placeholder="0"><em>VND</em></label>
+    <label class="row"><span>ETC</span><input id="etc" inputmode="numeric" placeholder="0"><em>VND</em></label>
+    <label class="row"><span>ODO nhận</span><input id="odoStart" inputmode="numeric" placeholder="0"><em>km</em></label>
+    <label class="row"><span>ODO trả</span><input id="odoEnd" inputmode="numeric" placeholder="0"><em>km</em></label>
+    <label class="row"><span>Phí vệ sinh</span><input id="cleaning" inputmode="numeric" placeholder="0"><em>VND</em></label>
+  </div>
+
+  <p class="gtitle">Tính toán</p>
+  <div class="group">
+    <div class="calc"><span>Số km đã đi</span><b id="km">—</b></div>
+    <div class="calc"><span>Phí sạc (× 600)</span><b id="charge">—</b></div>
+    <div class="calc total"><span>Số tiền cần thanh toán</span><b id="total">—</b></div>
+    <div class="warn" id="warn">ODO trả nhỏ hơn ODO nhận — kiểm tra lại.</div>
+  </div>
+
+  <p class="gtitle">Nội dung để copy</p>
+  <div class="group"><pre id="out"></pre><canvas id="qrmini" class="qrmini" aria-label="Mã QR chuyển khoản"></canvas></div>
+
+  <div class="buttons">
+    <button id="copy">Copy</button>
+    <button id="share" class="secondary">Chia sẻ</button>
+  </div>
+  <div class="buttons">
+    <button id="showqr" class="secondary">Hiện mã QR</button>
+    <button id="reset">Xoá</button>
+  </div>
+
+  <div id="qrview" role="dialog" aria-label="Mã QR chuyển khoản">
+    <div>Quét mã để chuyển tiền đến</div>
+    <div class="who">PHAM DUC TAN</div>
+    <div class="acct">Techcombank · 2401 2001 67</div>
+    <canvas id="qrbig" aria-label="Mã QR chuyển khoản"></canvas>
+    <div class="amt" id="qramt"></div>
+    <div class="hint">Chạm để đóng</div>
+  </div>
+</main>
+<script src="qr.js"></script>
+<script>
+const PRICE_PER_KM = 600;
+// Field 38 of the Techcombank VietQR (bank 970407, account 2401200167). The amount is added as field 54.
+const MERCHANT = "0010A00000072701240006970407011024012001670208QRIBFTTA";
+let qrPayload = "";
+const $ = id => document.getElementById(id);
+const FIELDS = ["remaining", "etc", "odoStart", "odoEnd", "cleaning"];
+const num = id => { const d = $(id).value.replace(/\D/g, ""); return d === "" ? null : +d; };
+const fmt = n => n == null ? "" : String(n).replace(/\B(?=(\d{3})+(?!\d))/g, " ");
+
+function update() {
+  const v = Object.fromEntries(FIELDS.map(k => [k, num(k)]));
+  const haveOdo = v.odoStart != null && v.odoEnd != null;
+  const km = haveOdo ? v.odoEnd - v.odoStart : null;
+  const bad = km != null && km < 0;
+  const charge = km != null && !bad ? km * PRICE_PER_KM : null;
+
+  $("km").textContent = km == null ? "—" : `${fmt(Math.abs(km))} km${bad ? " ⚠︎" : ""}`;
+  $("charge").textContent = charge == null ? "—" : `${fmt(charge)} VND`;
+  $("warn").style.display = bad ? "block" : "none";
+  // Total = còn lại + ETC + phí sạc + vệ sinh; an empty amount counts as 0, a backwards ODO blocks the total.
+  const parts = [v.remaining, v.etc, charge, v.cleaning];
+  const total = bad || parts.every(n => n == null) ? null : parts.reduce((a, n) => a + (n || 0), 0);
+  $("total").textContent = total == null ? "—" : `${fmt(total)} VND`;
+  qrPayload = QR.vietQR(MERCHANT, total || null);
+  QR.drawQR($("qrmini"), qrPayload, 4);
+
+  const money = n => n == null ? "… VND" : `${fmt(n)} VND`;
+  $("out").textContent = [
+    `Tiền thuê còn lại: ${money(v.remaining)}`,
+    `ETC: ${money(v.etc)}`,
+    `Tổng km phát sinh: ${km == null || bad ? "…" : fmt(km)} km`,
+    `   - ODO nhận: ${v.odoStart == null ? "…" : fmt(v.odoStart)} km`,
+    `   - ODO trả: ${v.odoEnd == null ? "…" : fmt(v.odoEnd)} km`,
+    `Phí sạc: ${money(charge)}`,
+    `Phí vệ sinh: ${money(v.cleaning)}`,
+    ``,
+    `Số tiền cần thanh toán: ${money(total)}`,
+  ].join("\n");
+  localStorage.setItem("tinh-phi", JSON.stringify(Object.fromEntries(FIELDS.map(k => [k, $(k).value]))));
+}
+
+// Type digits only; show them grouped as "1 500 000".
+FIELDS.forEach(k => $(k).addEventListener("input", e => {
+  const d = e.target.value.replace(/\D/g, "");
+  e.target.value = fmt(d === "" ? null : d);
+  update();
+}));
+
+// QR (with the current amount) as a PNG blob.
+const qrPng = () => new Promise(res => { const c = document.createElement("canvas"); QR.drawQR(c, qrPayload, 10); c.toBlob(res, "image/png"); });
+const flash = (id, msg, old) => { $(id).textContent = msg; $(id).classList.add("done"); setTimeout(() => { $(id).textContent = old; $(id).classList.remove("done"); }, 1500); };
+
+$("copy").onclick = async () => {
+  const text = $("out").textContent;
+  try { await navigator.clipboard.writeText(text); }
+  catch {                                    // plain http on a phone: fall back to the old copy method
+    const t = document.createElement("textarea"); t.value = text; t.setAttribute("readonly", "");
+    t.style.position = "fixed"; t.style.opacity = "0"; document.body.appendChild(t);
+    t.select(); t.setSelectionRange(0, text.length); document.execCommand("copy"); t.remove();
+  }
+  flash("copy", "✓ Đã copy", "Copy");
+};
+// Share sheet (iPhone: Zalo, Tin nhắn…) — sends the text and the QR picture together.
+$("share").onclick = async () => {
+  const text = $("out").textContent;
+  const file = new File([await qrPng()], "QR chuyen khoan.png", { type: "image/png" });
+  try {
+    if (navigator.canShare && navigator.canShare({ files: [file] })) await navigator.share({ text, files: [file] });
+    else if (navigator.share) await navigator.share({ text });
+    else return alert("Trình duyệt này không hỗ trợ Chia sẻ — dùng Copy.");
+  } catch (e) { if (e.name !== "AbortError") alert("Không chia sẻ được: " + e.message); }
+};
+// Full-screen QR to show the customer, with the amount to pay.
+$("showqr").onclick = () => { QR.drawQR($("qrbig"), qrPayload, 10); $("qramt").textContent = $("total").textContent === "—" ? "" : $("total").textContent; $("qrview").classList.add("open"); };
+$("qrview").onclick = () => $("qrview").classList.remove("open");
+$("reset").onclick = () => { if (!confirm("Xoá hết số đã nhập?")) return; FIELDS.forEach(k => $(k).value = ""); update(); $("remaining").focus(); };
+
+// Keep what was typed if the page is closed by accident.
+try { const saved = JSON.parse(localStorage.getItem("tinh-phi")) || {}; FIELDS.forEach(k => { if (saved[k]) $(k).value = saved[k]; }); } catch {}
+update();
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+</script>
+</body>
+</html>
