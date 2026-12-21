@@ -58,6 +58,8 @@
   .row > * { flex:1; }
   .hint { font-size:14px; color:var(--muted); margin:-2px 6px 16px; }
   .hint.err { color:var(--warn); }
+  #paste.attn { background:var(--warn); color:#fff; animation:pulse 1.2s ease-in-out 3; }
+  @keyframes pulse { 50% { transform:scale(1.04); } }
   /* Summary card */
   .sum { background:var(--card); border-radius:14px; padding:14px 16px; margin-bottom:18px; }
   .sum .sname { font-size:20px; font-weight:700; }
@@ -85,6 +87,15 @@
   .tpl span b { color:var(--ink); font-weight:600; }
   .tpl button { flex:0 0 auto; padding:9px 12px; font-size:15px; background:var(--bg); color:var(--accent); }
   .empty-note { padding:14px 16px; color:var(--muted); font-size:15px; }
+  .rc { display:flex; align-items:center; gap:8px; padding:10px 8px 10px 16px; border-bottom:1px solid var(--line); }
+  .rc:last-child { border-bottom:none; }
+  .rc.cur { background:var(--manual); }
+  .rc .who { flex:1; min-width:0; cursor:pointer; }
+  .rc .who b { display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .rc .who span { display:block; font-size:13px; color:var(--muted); }
+  .rc .who span i { font-style:normal; color:var(--ok); }
+  .rc a.fee { flex:0 0 auto; font-size:14px; font-weight:600; color:#fff; background:var(--accent); text-decoration:none; padding:8px 10px; border-radius:10px; }
+  .rc button.del { flex:0 0 auto; background:none; color:var(--muted); padding:6px; font-size:15px; }
   /* Bottom bar */
   .bar { position:fixed; left:0; right:0; bottom:0; z-index:5; background:color-mix(in srgb, var(--bg) 88%, transparent);
          -webkit-backdrop-filter:blur(14px); backdrop-filter:blur(14px); border-top:1px solid var(--line);
@@ -124,6 +135,11 @@
     <button id="paste" class="secondary">📋 Dán chữ</button>
   </div>
   <p class="hint" id="hint">Bấm <b>Đọc giấy tờ</b> → chọn ảnh CCCD, GPLX, đơn thuê (tối đa 10). Phím tắt đọc chữ trên iPhone rồi mở lại trang này.</p>
+
+  <details class="photobox" id="recentBox" hidden>
+    <summary><span id="recentCount">Khách gần đây</span></summary>
+    <div class="group" id="recent"></div>
+  </details>
 
   <div class="sum" id="summary" hidden></div>
 
@@ -201,8 +217,10 @@ const SECTIONS = { name:"Khách hàng & giấy tờ", start:"Thời gian thuê",
 const F = Object.fromEntries(FIELDS.map(f => [f.key, f]));
 const $ = id => document.getElementById(id);
 const STORE = "giay-to";
+const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 let state = { photos: [], values: {}, edited: [] };       // kept on this phone only (localStorage)
 try { state = Object.assign(state, JSON.parse(localStorage.getItem(STORE)) || {}); } catch {}
+if (!state.id) state.id = newId();
 const save = () => localStorage.setItem(STORE, JSON.stringify(state));
 const edited = () => new Set(state.edited);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;" }[c]));
@@ -273,7 +291,7 @@ const hasData = () => FIELDS.some(f => !f.computed && val(f.key));
 function afterChange() {
   updateRemaining();
   state.values = Object.fromEntries(FIELDS.map(f => [f.key, val(f.key)]));
-  save(); renderChecks(); renderSummary();
+  save(); renderChecks(); renderSummary(); remember();
   const any = hasData();
   ["pdf", "sendBtn", "moreBtn", "copyAll", "cal", "msg", "excel", "word"].forEach(id => $(id).disabled = !any);
 }
@@ -376,7 +394,7 @@ $("photos").onclick = e => {
 };
 // fresh = a new customer: the previous photos and fields are cleared first (Shortcut and "Dán chữ").
 function addTexts(raw, fresh) {
-  if (fresh) { state = { photos: [], values: {}, edited: [] }; FIELDS.forEach(f => $("f_" + f.key).value = ""); }
+  if (fresh) { state = { id: newId(), photos: [], values: {}, edited: [] }; FIELDS.forEach(f => $("f_" + f.key).value = ""); }
   const texts = raw.replace(/\r\n?/g, "\n").split(SEP).map(t => t.trim()).filter(Boolean);
   texts.forEach(text => state.photos.push({ text, type: classify(text), state: "done" }));
   renderPhotos(); fill();
@@ -401,6 +419,7 @@ $("paste").onclick = async () => {
     const t = await navigator.clipboard.readText();
     if (!t.trim()) return hint("Bộ nhớ tạm đang trống.", true);
     const n = addTexts(t, true); hint(`✓ Đã đọc ${n} ảnh từ bộ nhớ tạm (khách mới).`); toast(`✓ Đã đọc ${n} ảnh`);
+    $("paste").classList.remove("attn");
   } catch { hint("Không đọc được bộ nhớ tạm — dùng ô <b>Dán chữ thủ công</b> bên dưới.", true); }
 };
 $("addManual").onclick = () => {
@@ -408,13 +427,49 @@ $("addManual").onclick = () => {
   const n = addTexts(t); hint(`Đã thêm ${n} ảnh.`); toast(`✓ Đã thêm ${n} ảnh`);
   $("manualText").value = ""; $("manualText").closest("details").open = false;
 };
-// The Shortcut opens …/giay-to.html#t=<text>. The text stays on the phone: the part after # is never sent to the server.
-function fromLink() {
-  const m = location.hash.match(/^#t=([\s\S]*)$/);
+// The Shortcut opens the page with the photo text after #. That part never leaves the phone (it is not sent to the server).
+//   #t=<URL-encoded text>          — the original form
+//   #z=<Base64 of a .zip/.gz file>  — compressed, 3–4× shorter, so many photos still fit in one link
+// iPhone can cut a very long link; then the page says so and asks for one tap on "Dán chữ" (the full text is on the clipboard).
+function tolerantDecode(s) {        // decodes %XX runs that are complete; a cut-off end is dropped
+  const bytes = []; let out = "", cut = false;
+  const flush = () => { if (bytes.length) { out += new TextDecoder().decode(new Uint8Array(bytes)); bytes.length = 0; } };
+  for (let i = 0; i < s.length; i++) {
+    if (s[i] === "%") {
+      if (/^[0-9a-f]{2}$/i.test(s.substr(i + 1, 2))) { bytes.push(parseInt(s.substr(i + 1, 2), 16)); i += 2; continue; }
+      if (i + 3 > s.length) { cut = true; break; }
+    }
+    flush(); out += s[i];
+  }
+  flush();
+  return { text: out.replace(/\uFFFD+$/, ""), cut };
+}
+async function unpack(b64) {         // Base64 → .zip or .gz → text
+  const bin = atob(b64.replace(/\s+/g, "").replace(/-/g, "+").replace(/_/g, "/"));
+  const u8 = Uint8Array.from(bin, c => c.charCodeAt(0));
+  if (u8[0] === 0x1f && u8[1] === 0x8b) return new TextDecoder().decode(await streamBytes(u8, new DecompressionStream("gzip")));
+  if (u8[0] === 0x50 && u8[1] === 0x4b) {
+    const files = (await unzip(u8)).filter(f => !f.name.endsWith("/") && !f.name.startsWith("__MACOSX"));
+    return files.map(f => new TextDecoder().decode(f.data)).join("\n@@@\n");
+  }
+  return new TextDecoder().decode(u8);
+}
+function cutWarning() {
+  hint("⚠︎ Link từ phím tắt bị cắt ngắn (quá nhiều chữ) — bấm <b>📋 Dán chữ</b> để đọc đủ tất cả ảnh.", true);
+  $("paste").classList.add("attn"); toast("Link bị cắt — bấm 📋 Dán chữ để đọc đủ ảnh", 4000);
+}
+async function fromLink() {
+  const m = location.hash.match(/^#([tz])=([\s\S]*)$/);
   if (!m) return;
-  let t = ""; try { t = decodeURIComponent(m[1].replace(/\+/g, "%20")); } catch { t = m[1]; }
   history.replaceState(null, "", location.pathname);       // drop the text from the address bar / history
+  let t = "", cut = false;
+  if (m[1] === "z") { try { t = await unpack(decodeURIComponent(m[2])); } catch { cut = true; addTexts("", true); } }
+  else {
+    try { t = decodeURIComponent(m[2].replace(/\+/g, "%20")); }
+    catch { ({ text: t, cut } = tolerantDecode(m[2].replace(/\+/g, "%20"))); }
+  }
   if (t.trim()) { const n = addTexts(t, true); hint(`✓ Đã đọc ${n} ảnh từ phím tắt (khách mới).`); toast(`✓ Đã đọc ${n} ảnh`); }
+  if (cut) cutWarning();
 }
 window.addEventListener("hashchange", fromLink);
 
@@ -485,7 +540,7 @@ const loadDone = () => { const k = custKey(); if (k === "||") return {}; try { r
 function markDone(what) {
   const k = custKey(); if (k === "||") return;
   const d = loadDone(); d[what] = new Date().toLocaleString("vi-VN", { hour:"2-digit", minute:"2-digit", day:"2-digit", month:"2-digit" });
-  localStorage.setItem("done:" + k, JSON.stringify(d)); renderChecks();
+  localStorage.setItem("done:" + k, JSON.stringify(d)); renderChecks(); renderRecent();
 }
 function renderChecks() {
   const d = loadDone();
@@ -581,17 +636,60 @@ $("tplFile").onchange = async e => {
   } catch (err) { hint(typeof err === "string" ? err : "Không đọc được file mẫu.", true); }
 };
 
+// ---------- Recent customers (last 20, kept on this phone only) ----------
+const RECENT = "recent", RECENT_MAX = 20;
+const loadRecent = () => { try { return JSON.parse(localStorage.getItem(RECENT)) || []; } catch { return []; } };
+function remember() {           // the customer on screen goes to the top of the list once it has a name
+  if (!val("name")) return renderRecent();
+  const list = loadRecent().filter(c => c.id !== state.id);
+  list.unshift({ id: state.id, saved: Date.now(), name: val("name").toUpperCase(), start: val("start"), end: val("end"),
+                 phone: val("phone"), remaining: raw("remaining"), done: custKey(), values: state.values, photos: state.photos, edited: state.edited });
+  try { localStorage.setItem(RECENT, JSON.stringify(list.slice(0, RECENT_MAX))); }
+  catch { list.forEach(c => c.photos = []); localStorage.setItem(RECENT, JSON.stringify(list.slice(0, RECENT_MAX))); }   // phone storage full: keep fields only
+  renderRecent();
+}
+const shortDT = s => { const t = parseVN(s); return t ? `${p2(t.d)}/${p2(t.mo)} ${p2(t.h)}:${p2(t.mi)}` : (s || "?"); };
+function renderRecent() {
+  const list = loadRecent();
+  $("recentBox").hidden = !list.length;
+  $("recentCount").textContent = `Khách gần đây (${list.length})`;
+  $("recent").innerHTML = list.map(c => {
+    let d = {}; try { d = JSON.parse(localStorage.getItem("done:" + c.done)) || {}; } catch {}
+    const ticks = CHECKS.filter(([k]) => d[k]).map(([, l]) => l).join(" · ");
+    return `<div class="rc${c.id === state.id ? " cur" : ""}">
+      <div class="who" data-open="${c.id}"><b>${esc(c.name)}</b><span>${esc(shortDT(c.start))} → ${esc(shortDT(c.end))}${ticks ? ` · <i>✓ ${esc(ticks)}</i>` : ""}</span></div>
+      <a class="fee" href="./#khach=${c.id}">Tính phí ›</a>
+      <button class="del" data-del="${c.id}" aria-label="Xoá ${esc(c.name)} khỏi danh sách">✕</button></div>`;
+  }).join("");
+}
+$("recent").addEventListener("click", e => {
+  const del = e.target.closest("[data-del]");
+  if (del) {
+    const c = loadRecent().find(c => c.id === del.dataset.del);
+    if (c && confirm(`Xoá ${c.name} khỏi danh sách khách gần đây?`)) {
+      localStorage.setItem(RECENT, JSON.stringify(loadRecent().filter(x => x.id !== c.id))); renderRecent(); toast("Đã xoá khỏi danh sách");
+    }
+    return;
+  }
+  const op = e.target.closest("[data-open]"); if (!op) return;
+  const c = loadRecent().find(c => c.id === op.dataset.open); if (!c) return;
+  state = { id: c.id, photos: c.photos || [], values: c.values || {}, edited: c.edited || [] };
+  FIELDS.forEach(f => setV(f.key, state.values[f.key] || ""));
+  renderPhotos(); fill(); setSections(false); $("recentBox").open = false;
+  window.scrollTo({ top: 0, behavior: "smooth" }); hint(`Đã mở lại khách ${esc(c.name)}.`); toast("✓ Đã mở " + c.name);
+});
+
 // ---------- New customer ----------
 $("newCust").onclick = () => {
   if (!confirm("Xoá ảnh và toàn bộ thông tin để nhập khách mới?")) return;
-  state = { photos: [], values: {}, edited: [] }; save();
+  state = { id: newId(), photos: [], values: {}, edited: [] }; save();
   FIELDS.forEach(f => $("f_" + f.key).value = "");
   renderPhotos(); fill(); setSections(true); hint("Đã xoá. Bấm <b>Đọc giấy tờ</b> cho khách mới."); toast("Đã xoá — khách mới");
 };
 
 // ---------- Start ----------
 FIELDS.forEach(f => setV(f.key, state.values[f.key] || ""));
-renderPhotos(); fill(); setSections(!hasData()); fromLink(); showTemplate();
+renderPhotos(); fill(); setSections(!hasData()); renderRecent(); fromLink(); showTemplate();
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
 </script>
 </body>

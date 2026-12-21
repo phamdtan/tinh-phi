@@ -20,6 +20,7 @@
   body { margin:0; font:17px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background:var(--bg); color:var(--ink); }
   main { max-width:520px; margin:0 auto; padding:calc(16px + env(safe-area-inset-top)) 16px calc(24px + env(safe-area-inset-bottom)); }
   h1 { font-size:26px; margin:8px 4px 16px; }
+  .cust select { flex:1; min-width:0; font:inherit; color:var(--accent); background:transparent; border:none; text-align:right; direction:rtl; outline:none; }
   .top { display:flex; align-items:center; justify-content:space-between; gap:8px; }
   .navbtn { flex:0 0 auto; color:var(--accent); background:var(--card); text-decoration:none; font-weight:600; font-size:15px; padding:8px 12px; border-radius:10px; margin-bottom:8px; }
   .group { background:var(--card); border-radius:14px; overflow:hidden; margin-bottom:20px; }
@@ -58,6 +59,10 @@
 <body>
 <main>
   <div class="top"><h1>Tính phí trả xe</h1><a class="navbtn" href="giay-to.html">🪪 Giấy tờ khách ›</a></div>
+
+  <div class="group cust" id="custBox" hidden>
+    <label class="row"><span>Khách</span><select id="cust"><option value="">— Chọn khách gần đây —</option></select></label>
+  </div>
 
   <p class="gtitle">Nhập</p>
   <div class="group">
@@ -174,10 +179,31 @@ $("share").onclick = async () => {
 // Full-screen QR to show the customer, with the amount to pay.
 $("showqr").onclick = () => { QR.drawQR($("qrbig"), qrPayload, 10); $("qramt").textContent = $("total").textContent === "—" ? "" : $("total").textContent; $("qrview").classList.add("open"); };
 $("qrview").onclick = () => $("qrview").classList.remove("open");
-$("reset").onclick = () => { if (!confirm("Xoá hết số đã nhập?")) return; FIELDS.forEach(k => $(k).value = ""); update(); $("remaining").focus(); };
+$("reset").onclick = () => { if (!confirm("Xoá hết số đã nhập?")) return; FIELDS.forEach(k => $(k).value = ""); $("cust").value = ""; localStorage.removeItem("tinh-phi-cust"); update(); $("remaining").focus(); };
+
+// Recent customers from "Giấy tờ khách" (same phone): choosing one fills Tiền thuê còn lại with its Tổng thanh toán còn lại.
+const recent = (() => { try { return JSON.parse(localStorage.getItem("recent")) || []; } catch { return []; } })();
+if (recent.length) {
+  $("custBox").hidden = false;
+  recent.forEach(c => { const o = document.createElement("option"); o.value = c.id;
+    const d = (c.start || "").match(/\d{1,2}\/\d{1,2}/); o.textContent = c.name + (d ? " · " + d[0] : ""); $("cust").append(o); });
+}
+function pickCustomer(id) {
+  const c = recent.find(c => c.id === id); if (!c) return;
+  $("cust").value = id;
+  $("remaining").value = c.remaining ? fmt(+c.remaining) : "";
+  update(); localStorage.setItem("tinh-phi-cust", id);
+}
+$("cust").onchange = e => { if (e.target.value) pickCustomer(e.target.value); else localStorage.removeItem("tinh-phi-cust"); };
 
 // Keep what was typed if the page is closed by accident.
 try { const saved = JSON.parse(localStorage.getItem("tinh-phi")) || {}; FIELDS.forEach(k => { if (saved[k]) $(k).value = saved[k]; }); } catch {}
+const fromList = location.hash.match(/^#khach=([\w]+)/);
+if (fromList) {                // opened with "Tính phí ›" from the recent customers list: a fresh calculation for that customer
+  history.replaceState(null, "", location.pathname);
+  ["etc", "odoStart", "odoEnd", "cleaning"].forEach(k => $(k).value = "");
+  pickCustomer(fromList[1]);
+} else { const last = localStorage.getItem("tinh-phi-cust"); if (last && recent.some(c => c.id === last)) $("cust").value = last; }
 update();
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
 </script>
