@@ -12,61 +12,103 @@
 <link rel="icon" href="icon-192.png">
 <meta name="theme-color" content="#2f6fed">
 <style>
-  :root { --bg:#f2f3f7; --card:#fff; --ink:#1c1f26; --muted:#6b7280; --line:#e2e5ea; --accent:#2f6fed; --ok:#16803c; --warn:#c2410c; --manual:#eef3ff; }
+  :root { --bg:#f2f3f7; --card:#fff; --ink:#1c1f26; --muted:#6b7280; --line:#e2e5ea; --accent:#2f6fed; --ok:#16803c; --warn:#c2410c; --warnbg:#fff4ec; --manual:#eef3ff; }
   @media (prefers-color-scheme: dark) {
-    :root { --bg:#000; --card:#1c1c1e; --ink:#f2f2f7; --muted:#98989f; --line:#2c2c2e; --accent:#0a84ff; --ok:#30d158; --warn:#ff9f0a; --manual:#14213d; }
+    :root { --bg:#000; --card:#1c1c1e; --ink:#f2f2f7; --muted:#98989f; --line:#2c2c2e; --accent:#0a84ff; --ok:#30d158; --warn:#ff9f0a; --warnbg:#2a1e0c; --manual:#14213d; }
   }
   * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
   body { margin:0; font:17px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background:var(--bg); color:var(--ink); }
-  main { max-width:520px; margin:0 auto; padding:calc(10px + env(safe-area-inset-top)) 16px calc(150px + env(safe-area-inset-bottom)); }
+  main { max-width:520px; margin:0 auto; padding:calc(10px + env(safe-area-inset-top)) 16px calc(124px + env(safe-area-inset-bottom)); }
   .top { display:flex; align-items:center; justify-content:space-between; gap:8px; }
   .nav { color:var(--accent); text-decoration:none; font-size:17px; padding:8px 0; }
   h1 { font-size:28px; margin:2px 4px 14px; }
   .group { background:var(--card); border-radius:14px; overflow:hidden; margin-bottom:20px; }
-  .gtitle { font-size:13px; text-transform:uppercase; letter-spacing:.04em; color:var(--muted); margin:0 16px 6px; display:flex; justify-content:space-between; }
-  .gtitle a { color:var(--accent); text-decoration:none; text-transform:none; letter-spacing:0; font-size:15px; }
-  .f { display:flex; align-items:center; gap:8px; padding:9px 8px 9px 16px; border-bottom:1px solid var(--line); }
+  .gtitle { font-size:13px; text-transform:uppercase; letter-spacing:.04em; color:var(--muted); margin:0 16px 6px; }
+  summary { list-style:none; cursor:pointer; }
+  summary::-webkit-details-marker { display:none; }
+  /* Collapsible sections */
+  .sec > summary, .photobox > summary { display:flex; align-items:center; gap:8px; font-size:13px; text-transform:uppercase; letter-spacing:.04em;
+       color:var(--muted); padding:4px 16px 8px; }
+  .sec > summary::before, .photobox > summary::before { content:"›"; display:inline-block; font-size:18px; line-height:1; transition:transform .15s; color:var(--accent); }
+  .sec[open] > summary::before, .photobox[open] > summary::before { transform:rotate(90deg); }
+  .sec > summary em { font-style:normal; text-transform:none; letter-spacing:0; color:var(--warn); font-weight:600; }
+  .sec > summary a { margin-left:auto; color:var(--accent); text-decoration:none; text-transform:none; letter-spacing:0; font-size:15px; }
+  .sec:not([open]), .photobox:not([open]) { margin-bottom:8px; }
+  /* Fields */
+  .f { display:flex; align-items:center; gap:4px; padding:8px 4px 8px 16px; border-bottom:1px solid var(--line); }
   .f:last-child { border-bottom:none; }
   .f.manual { background:var(--manual); }
+  .f.miss { background:var(--warnbg); box-shadow:inset 3px 0 0 var(--warn); }
   .f > div { flex:1; min-width:0; }
   .f label { display:block; font-size:13px; color:var(--muted); }
   .f label small { margin-left:6px; color:var(--accent); }
   .f label small.warn { color:var(--warn); }
+  .f.miss label { color:var(--warn); }
   .f input { width:100%; font:inherit; border:none; background:transparent; color:var(--ink); outline:none; padding:2px 0; }
   .f input::placeholder { color:var(--muted); opacity:.6; }
   .f.computed input { font-weight:700; }
-  .f button { flex:0 0 auto; font:600 14px -apple-system, sans-serif; color:var(--accent); background:transparent; border:1px solid var(--line); border-radius:8px; padding:7px 10px; }
-  .f button.done { color:var(--ok); border-color:var(--ok); }
+  .cp { flex:0 0 auto; width:40px; height:40px; padding:0; border:none; border-radius:10px; background:transparent; color:var(--accent);
+        display:flex; align-items:center; justify-content:center; font-size:18px; }
+  .cp.done { color:var(--ok); }
   button { font:inherit; font-weight:600; border:none; border-radius:12px; padding:14px; cursor:pointer; }
   button:disabled { opacity:.4; }
   .primary { background:var(--accent); color:#fff; }
   .secondary { background:var(--card); color:var(--accent); }
   .row { display:flex; gap:10px; margin-bottom:10px; }
   .row > * { flex:1; }
-  .hint { font-size:14px; color:var(--muted); margin:-2px 6px 18px; }
+  .hint { font-size:14px; color:var(--muted); margin:-2px 6px 16px; }
   .hint.err { color:var(--warn); }
+  /* Summary card */
+  .sum { background:var(--card); border-radius:14px; padding:14px 16px; margin-bottom:18px; }
+  .sum .sname { font-size:20px; font-weight:700; }
+  .sum .sline { color:var(--muted); font-size:15px; margin-top:2px; }
+  .sum .srem { margin-top:8px; font-size:15px; }
+  .sum .srem b { font-size:20px; }
+  .sum .chips { display:flex; flex-wrap:wrap; gap:6px; margin-top:10px; }
+  .sum .chips a { font-size:14px; color:var(--accent); background:var(--manual); padding:5px 10px; border-radius:14px; text-decoration:none; max-width:100%;
+                  overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .sum .iss { margin-top:12px; padding:10px 12px; border-radius:10px; background:var(--warnbg); color:var(--warn); font-size:15px; }
+  .sum .iss a { color:var(--warn); text-decoration:underline; }
+  .sum .iss button { display:block; width:100%; margin-top:6px; padding:9px 10px; text-align:left; background:var(--card); color:var(--ink); font-size:15px; }
+  .sum .iss button small { color:var(--muted); font-weight:400; }
+  .sum .ok { margin-top:12px; color:var(--ok); font-size:15px; font-weight:600; }
+  /* Photos */
   .photos .p { padding:10px 16px; border-bottom:1px solid var(--line); font-size:15px; }
   .photos .p:last-child { border-bottom:none; }
-  .photos summary { cursor:pointer; display:flex; justify-content:space-between; gap:8px; }
-  .photos summary span { color:var(--muted); }
+  .photos .p summary { display:flex; justify-content:space-between; gap:8px; }
+  .photos .p summary span { color:var(--muted); }
   .photos pre { white-space:pre-wrap; font:13px/1.4 ui-monospace, monospace; color:var(--muted); margin:8px 0 0; }
   .photos .x { color:var(--warn); background:none; border:none; padding:0 4px; font-size:15px; }
   textarea { width:100%; min-height:120px; font:15px/1.4 -apple-system, sans-serif; border:none; padding:12px 16px; background:transparent; color:var(--ink); outline:none; resize:vertical; }
-  .bar { position:fixed; left:0; right:0; bottom:0; z-index:5; background:color-mix(in srgb, var(--bg) 88%, transparent);
-         -webkit-backdrop-filter:blur(14px); backdrop-filter:blur(14px); border-top:1px solid var(--line);
-         padding:8px 12px calc(8px + env(safe-area-inset-bottom)); }
-  .bar .inner { max-width:520px; margin:0 auto; }
-  .checks { display:flex; gap:12px; font-size:12px; color:var(--muted); margin:0 4px 6px; min-height:16px; }
-  .checks .done { color:var(--ok); }
-  .bar .row { margin:0; }
-  .bar .row + .row { margin-top:8px; }
   .tpl { display:flex; align-items:center; gap:10px; padding:12px 16px; }
   .tpl span { flex:1; font-size:15px; color:var(--muted); }
   .tpl span b { color:var(--ink); font-weight:600; }
   .tpl button { flex:0 0 auto; padding:9px 12px; font-size:15px; background:var(--bg); color:var(--accent); }
-  .bar button { padding:12px 6px; font-size:16px; }
-  #status { font-size:13px; color:var(--muted); margin:0 4px 6px; }
   .empty-note { padding:14px 16px; color:var(--muted); font-size:15px; }
+  /* Bottom bar */
+  .bar { position:fixed; left:0; right:0; bottom:0; z-index:5; background:color-mix(in srgb, var(--bg) 88%, transparent);
+         -webkit-backdrop-filter:blur(14px); backdrop-filter:blur(14px); border-top:1px solid var(--line);
+         padding:8px 12px calc(8px + env(safe-area-inset-bottom)); }
+  .bar .inner { max-width:520px; margin:0 auto; }
+  .checks { display:flex; gap:12px; font-size:12px; color:var(--muted); margin:0 4px 6px; min-height:16px; flex-wrap:wrap; }
+  .checks .done { color:var(--ok); }
+  .bar .row { margin:0; }
+  .bar button { padding:13px 6px; font-size:17px; }
+  .bar #pdf { flex:2; }
+  .bar #moreBtn { flex:0 0 56px; font-size:22px; padding:8px 0; }
+  /* Action sheets */
+  .sheet { position:fixed; inset:0; z-index:20; display:none; align-items:flex-end; background:rgba(0,0,0,.35); }
+  .sheet.on { display:flex; }
+  .sheet .panel { width:100%; max-width:520px; margin:0 auto; background:var(--bg); border-radius:16px 16px 0 0;
+                  padding:14px 12px calc(14px + env(safe-area-inset-bottom)); display:grid; gap:8px; }
+  .sheet .panel p { margin:0 4px 4px; font-size:13px; color:var(--muted); text-align:center; }
+  .sheet .panel button { width:100%; text-align:left; background:var(--card); color:var(--ink); padding:15px 16px; }
+  .sheet .panel button.cancel { text-align:center; color:var(--accent); margin-top:4px; }
+  /* Toast */
+  #toast { position:fixed; left:50%; bottom:calc(118px + env(safe-area-inset-bottom)); transform:translateX(-50%) translateY(8px); z-index:30;
+           max-width:88vw; background:rgba(28,28,30,.94); color:#fff; padding:10px 16px; border-radius:20px; font-size:15px; text-align:center;
+           opacity:0; transition:opacity .2s, transform .2s; pointer-events:none; }
+  #toast.on { opacity:1; transform:translateX(-50%) translateY(0); }
 </style>
 </head>
 <body>
@@ -83,17 +125,21 @@
   </div>
   <p class="hint" id="hint">Bấm <b>Đọc giấy tờ</b> → chọn ảnh CCCD, GPLX, đơn thuê (tối đa 10). Phím tắt đọc chữ trên iPhone rồi mở lại trang này.</p>
 
-  <p class="gtitle"><span id="photoCount">Ảnh đã đọc</span></p>
-  <div class="group photos" id="photos"><div class="empty-note">Chưa có ảnh.</div></div>
+  <div class="sum" id="summary" hidden></div>
 
   <div id="fields"></div>
 
-  <p class="gtitle"><span>Mẫu hợp đồng</span></p>
+  <details class="photobox" id="photoBox">
+    <summary><span id="photoCount">Ảnh đã đọc</span></summary>
+    <div class="group photos" id="photos"><div class="empty-note">Chưa có ảnh.</div></div>
+  </details>
+
+  <p class="gtitle" style="margin-top:12px">Mẫu hợp đồng</p>
   <div class="group tpl"><span id="tplInfo">Chưa chọn mẫu HDTX.</span><button id="pickTpl">Chọn mẫu…</button>
     <input type="file" id="tplFile" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden></div>
 
   <details class="group" style="padding:0">
-    <summary style="padding:12px 16px;color:var(--accent);cursor:pointer">Dán chữ thủ công</summary>
+    <summary style="padding:12px 16px;color:var(--accent)">Dán chữ thủ công</summary>
     <textarea id="manualText" placeholder="Thêm chữ của ảnh vào khách hiện tại. Nhiều ảnh: cách nhau bằng một dòng @@@"></textarea>
     <div style="padding:0 16px 14px"><button id="addManual" class="secondary" style="width:100%;background:var(--bg)">Thêm vào</button></div>
   </details>
@@ -102,16 +148,25 @@
 <div class="bar"><div class="inner">
   <div class="checks" id="checks"></div>
   <div class="row">
-    <button id="word" class="primary">📄 Hợp đồng</button>
-    <button id="pdf" class="primary">🧾 PDF</button>
-    <button id="excel" class="secondary">📊 Excel</button>
-  </div>
-  <div class="row">
-    <button id="copyAll" class="secondary">Copy tất cả</button>
-    <button id="cal" class="primary">📅 Lịch</button>
-    <button id="msg" class="primary">💬 Tin nhắn</button>
+    <button id="pdf" class="primary">🧾 PDF hợp đồng</button>
+    <button id="sendBtn" class="primary">📤 Gửi</button>
+    <button id="moreBtn" class="secondary" aria-label="Thêm">⋯</button>
   </div>
 </div></div>
+
+<div class="sheet" id="sendSheet"><div class="panel">
+  <p>Gửi lịch thuê xe</p>
+  <button id="cal">📅 Thêm vào Lịch</button>
+  <button id="msg">💬 Gửi tin nhắn</button>
+  <button class="cancel">Huỷ</button>
+</div></div>
+<div class="sheet" id="moreSheet"><div class="panel">
+  <button id="word">📄 Hợp đồng (Word)</button>
+  <button id="excel">📊 Excel</button>
+  <button id="copyAll">📋 Copy tất cả</button>
+  <button class="cancel">Huỷ</button>
+</div></div>
+<div id="toast" role="status"></div>
 
 <script src="giay-to-rules.js"></script>
 <script src="giay-to-files.js"></script>
@@ -119,69 +174,195 @@
 const SHORTCUT = "Đọc giấy tờ";
 const MESSAGE_TO = "+84786268531";
 const SEP = /\n?\s*@@@\s*\n?/;            // the Shortcut puts @@@ between photos
+// req: needed for the contract · money: shown as 1 411 000 · date: dd/mm/yyyy · dt: hh:mm dd/mm/yyyy
 const FIELDS = [
-  { key:"name",       vi:"Họ và tên" },
-  { key:"dob",        vi:"Ngày sinh" },
-  { key:"idNo",       vi:"Số CCCD/CMND", num:true },
-  { key:"idDate",     vi:"Ngày cấp CCCD" },
-  { key:"residence",  vi:"Nơi cư trú" },
+  { key:"name",       vi:"Họ và tên", req:true },
+  { key:"dob",        vi:"Ngày sinh", req:true, date:true },
+  { key:"idNo",       vi:"Số CCCD/CMND", num:true, req:true },
+  { key:"idDate",     vi:"Ngày cấp CCCD", req:true, date:true },
+  { key:"residence",  vi:"Nơi cư trú", req:true },
   { key:"contact",    vi:"Địa chỉ liên lạc" },
-  { key:"licNo",      vi:"Số GPLX", num:true },
-  { key:"licDate",    vi:"Ngày cấp GPLX" },
-  { key:"phone",      vi:"Số điện thoại", tel:true },
-  { key:"start",      vi:"Nhận xe", ph:"10:30 25/12/2026" },
-  { key:"end",        vi:"Trả xe", ph:"10:30 27/12/2026" },
-  { key:"days",       vi:"Số ngày thuê", digits:true },
+  { key:"licNo",      vi:"Số GPLX", num:true, req:true },
+  { key:"licDate",    vi:"Ngày cấp GPLX", req:true, date:true },
+  { key:"phone",      vi:"Số điện thoại", tel:true, req:true },
+  { key:"start",      vi:"Nhận xe", ph:"10:30 25/12/2026", req:true, dt:true },
+  { key:"end",        vi:"Trả xe", ph:"10:30 27/12/2026", req:true, dt:true },
+  { key:"days",       vi:"Số ngày thuê", digits:true, req:true },
   { key:"delivery",   vi:"Địa chỉ giao xe", manual:true, text:true, ph:"184 Nguyễn Xí, Bình Thạnh, TP.HCM" },
-  { key:"unitPrice",  vi:"Đơn giá thuê", money:true },
-  { key:"total",      vi:"Thành tiền", money:true },
-  { key:"deposit",    vi:"Thanh toán giữ chỗ", money:true },
-  { key:"onPickup",   vi:"Thanh toán khi nhận xe", money:true },
+  { key:"unitPrice",  vi:"Đơn giá thuê", money:true, req:true },
+  { key:"total",      vi:"Thành tiền", money:true, req:true },
+  { key:"deposit",    vi:"Thanh toán giữ chỗ", money:true, req:true },
+  { key:"onPickup",   vi:"Thanh toán khi nhận xe", money:true, req:true },
   { key:"ownerWallet",vi:"Số tiền cộng ví chủ xe", money:true },
-  { key:"surcharge",  vi:"Phụ thu giao sớm/trả muộn", manual:true, digits:true },
-  { key:"remaining",  vi:"Tổng thanh toán còn lại", computed:true },
+  { key:"surcharge",  vi:"Phụ thu giao sớm/trả muộn", manual:true, money:true },
+  { key:"remaining",  vi:"Tổng thanh toán còn lại", computed:true, money:true },
 ];
 const SECTIONS = { name:"Khách hàng & giấy tờ", start:"Thời gian thuê", unitPrice:"Giá thuê xe" };
+const F = Object.fromEntries(FIELDS.map(f => [f.key, f]));
 const $ = id => document.getElementById(id);
 const STORE = "giay-to";
 let state = { photos: [], values: {}, edited: [] };       // kept on this phone only (localStorage)
 try { state = Object.assign(state, JSON.parse(localStorage.getItem(STORE)) || {}); } catch {}
 const save = () => localStorage.setItem(STORE, JSON.stringify(state));
 const edited = () => new Set(state.edited);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;" }[c]));
 
-// ---------- Fields ----------
-$("fields").innerHTML = FIELDS.map((f, i) => {
-  const head = SECTIONS[f.key] ? `${i ? "</div>" : ""}<p class="gtitle"><span>${SECTIONS[f.key]}</span>${f.key === "name" ? '<a href="#" id="copyCust">Copy</a>' : ""}</p><div class="group">` : "";
-  const mode = f.money || f.digits || f.num ? ' inputmode="numeric"' : f.tel ? ' inputmode="tel"' : "";
-  return `${head}<div class="f${f.manual ? " manual" : ""}${f.computed ? " computed" : ""}">
-    <div><label for="f_${f.key}">${f.vi}<small id="n_${f.key}">${f.manual ? "nhập tay" : f.computed ? "tự tính" : ""}</small></label>
-    <input id="f_${f.key}"${mode} autocomplete="off" autocorrect="off" spellcheck="false"${f.computed ? " readonly" : ""}${f.ph ? ` placeholder="${f.ph}"` : ""}></div>
-    <button data-copy="${f.key}">Copy</button></div>`;
-}).join("") + "</div>";
+// ---------- Toast (short message above the bar) ----------
+let toastTimer;
+function toast(msg, ms = 1800) {
+  const t = $("toast"); t.textContent = msg; t.classList.add("on");
+  if (navigator.vibrate) navigator.vibrate(12);
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove("on"), ms);
+}
+
+// ---------- Number & date display ----------
+const group3 = d => d.replace(/\B(?=(\d{3})+(?!\d))/g, " ");
+const fmtMoney = v => { const s = String(v ?? ""), d = s.replace(/\D/g, ""); return d ? (/^\s*-/.test(s) ? "-" : "") + group3(d) : ""; };
+const p2 = n => String(n).padStart(2, "0");
+function tidyDate(f, v) {      // 25122026 → 25/12/2026 · 103025122026 → 10:30 25/12/2026
+  const d = v.replace(/\D/g, "");
+  if (f.date && /^\d{8}$/.test(v.trim())) return `${d.slice(0, 2)}/${d.slice(2, 4)}/${d.slice(4)}`;
+  if (f.dt && /^\d{12}$/.test(v.trim())) return `${d.slice(0, 2)}:${d.slice(2, 4)} ${d.slice(4, 6)}/${d.slice(6, 8)}/${d.slice(8)}`;
+  return v;
+}
+const val = k => $("f_" + k).value.trim();
+const raw = k => F[k].money ? val(k).replace(/[^\d-]/g, "") : val(k);       // money without spaces
+const setV = (k, v) => { $("f_" + k).value = F[k].money ? fmtMoney(v) : (v ?? ""); };
+
+// ---------- Fields, in collapsible sections ----------
+const COPY_ICON = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg>';
+const secOf = {};
+{
+  let html = "", cur = null;
+  FIELDS.forEach(f => {
+    if (SECTIONS[f.key]) {
+      if (cur) html += "</div></details>";
+      cur = f.key;
+      html += `<details class="sec" id="sec_${f.key}" open><summary><span>${SECTIONS[f.key]}</span><em id="b_${f.key}"></em>${f.key === "name" ? '<a href="#" id="copyCust">Copy khách</a>' : ""}</summary><div class="group">`;
+    }
+    secOf[f.key] = cur;
+    const mode = f.money || f.digits || f.num || f.date ? ' inputmode="numeric"' : f.tel ? ' inputmode="tel"' : "";
+    html += `<div class="f${f.manual ? " manual" : ""}${f.computed ? " computed" : ""}" id="row_${f.key}">
+      <div><label for="f_${f.key}">${f.vi}<small id="n_${f.key}">${f.manual ? "nhập tay" : f.computed ? "tự tính" : ""}</small></label>
+      <input id="f_${f.key}"${mode} autocomplete="off" autocorrect="off" spellcheck="false"${f.computed ? " readonly" : ""}${f.ph ? ` placeholder="${f.ph}"` : ""}></div>
+      <button class="cp" data-copy="${f.key}" aria-label="Copy ${f.vi}">${COPY_ICON}</button></div>`;
+  });
+  $("fields").innerHTML = html + "</div></details>";
+}
+const setSections = open => document.querySelectorAll(".sec").forEach(d => d.open = open);
 
 FIELDS.forEach(f => $("f_" + f.key).addEventListener("input", e => {
-  if (f.money || f.digits) e.target.value = e.target.value.replace(/[^\d-]/g, "");
+  const el = e.target;
+  if (f.money) {             // keep the cursor next to the same digit while spaces are added
+    const pos = el.selectionStart ?? el.value.length, before = el.value.slice(0, pos).replace(/[^\d-]/g, "").length;
+    el.value = fmtMoney(el.value);
+    let i = 0, c = 0; while (i < el.value.length && c < before) { if (/[\d-]/.test(el.value[i])) c++; i++; }
+    try { el.setSelectionRange(i, i); } catch {}
+  } else if (f.digits) el.value = el.value.replace(/\D/g, "");
+  else if (f.date || f.dt) { const t = tidyDate(f, el.value); if (t !== el.value) el.value = t; }
   if (!state.edited.includes(f.key)) state.edited.push(f.key);
   if ((f.key === "start" || f.key === "end") && !edited().has("days")) {
-    const d = daysBetween($("f_start").value, $("f_end").value); if (d) $("f_days").value = d;
+    const d = daysBetween(val("start"), val("end")); if (d) setV("days", d);
   }
   afterChange();
 }));
 function updateRemaining() {
-  const d = id => $("f_" + id).value.replace(/[^\d-]/g, "");
-  $("f_remaining").value = d("surcharge") ? String(+(d("onPickup") || 0) + +d("surcharge")) : d("onPickup");
+  setV("remaining", raw("surcharge") ? String(+(raw("onPickup") || 0) + +raw("surcharge")) : raw("onPickup"));
 }
+const hasData = () => FIELDS.some(f => !f.computed && val(f.key));
 function afterChange() {
   updateRemaining();
-  state.values = Object.fromEntries(FIELDS.map(f => [f.key, $("f_" + f.key).value]));
-  save(); renderChecks();
-  const any = FIELDS.some(f => $("f_" + f.key).value);
-  $("copyAll").disabled = $("cal").disabled = $("msg").disabled = $("excel").disabled = $("word").disabled = $("pdf").disabled = !any;
+  state.values = Object.fromEntries(FIELDS.map(f => [f.key, val(f.key)]));
+  save(); renderChecks(); renderSummary();
+  const any = hasData();
+  ["pdf", "sendBtn", "moreBtn", "copyAll", "cal", "msg", "excel", "word"].forEach(id => $(id).disabled = !any);
 }
+
+// ---------- Checks: missing / doubtful fields, and names that differ between documents ----------
+const plain = s => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[đĐ]/g, "D").toUpperCase().replace(/\s+/g, " ").trim();
+function parseVN(s) {   // "10:30 25/12/2026" → {y,mo,d,h,mi}
+  const m = (s || "").match(/(\d{1,2})\s*[:h]\s*(\d{2})?\D+(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{4})/);
+  return m ? { h:+m[1], mi:+(m[2] || 0), d:+m[3], mo:+m[4], y:+m[5] } : null;
+}
+const utcOf = t => Date.UTC(t.y, t.mo - 1, t.d, t.h - 7, t.mi);          // Vietnam time = UTC+7, all year
+function issues() {
+  const out = [];
+  if (!hasData()) return out;
+  const add = (key, msg) => { if (!out.some(i => i.key === key)) out.push({ key, msg }); };
+  FIELDS.forEach(f => { if (f.req && !val(f.key)) add(f.key, ""); });
+  const digits = k => val(k).replace(/\D/g, "");
+  if (val("idNo") && !/^(\d{12}|\d{9})$/.test(digits("idNo"))) add("idNo", "không đủ 12 số");
+  const ph = val("phone").replace(/[^\d+]/g, "").replace(/^\+?84/, "0");
+  if (val("phone") && !/^0\d{9}$/.test(ph)) add("phone", "không phải 10 số");
+  ["dob", "idDate", "licDate"].forEach(k => { if (val(k) && !/^\d{1,2}\/\d{1,2}\/\d{4}$/.test(val(k))) add(k, "cần dạng ngày/tháng/năm"); });
+  const a = parseVN(val("start")), b = parseVN(val("end"));
+  if (val("start") && !a) add("start", "cần dạng giờ:phút ngày/tháng/năm");
+  if (val("end") && !b) add("end", "cần dạng giờ:phút ngày/tháng/năm");
+  if (a && b && utcOf(b) <= utcOf(a)) add("end", "phải sau Nhận xe");
+  return out;
+}
+// Names read from each ID card / license photo, plus the code line on the back of the CCCD (no accents).
+function nameCheck() {
+  if (edited().has("name")) return null;            // you already chose or typed the name
+  const SRC = { id: "CCCD", license: "GPLX" }, cands = [];
+  let mrz = "";
+  state.photos.forEach(p => {
+    const m = p.text.split("\n").map(plain).join("\n").match(/^([A-Z]+)<<([A-Z<]+?)<*$/m);
+    if (m && !mrz) mrz = (m[1] + " " + m[2].replace(/</g, " ")).trim();
+    if (!SRC[p.type]) return;
+    const n = (extract([p]).name || "").toUpperCase().trim();
+    if (!n) return;
+    const c = cands.find(c => c.name === n);
+    if (c) { if (!c.src.includes(SRC[p.type])) c.src.push(SRC[p.type]); } else cands.push({ name: n, src: [SRC[p.type]] });
+  });
+  const off = cands.filter(c => mrz && plain(c.name) !== mrz);
+  if (cands.length > 1) return { cands, mrz };
+  if (cands.length === 1 && off.length) return { cands, mrz };
+  return null;
+}
+function renderSummary() {
+  const box = $("summary");
+  document.querySelectorAll(".f.miss").forEach(r => r.classList.remove("miss"));
+  document.querySelectorAll(".sec em").forEach(b => b.textContent = "");
+  if (!hasData()) { box.hidden = true; return; }
+  const list = issues(), nc = nameCheck();
+  const perSec = {};
+  list.forEach(i => { $("row_" + i.key).classList.add("miss"); perSec[secOf[i.key]] = (perSec[secOf[i.key]] || 0) + 1; });
+  Object.entries(perSec).forEach(([s, n]) => $("b_" + s).textContent = `⚠︎ ${n}`);
+  const days = val("days"), rem = val("remaining");
+  let html = `<div class="sname">${esc(val("name").toUpperCase()) || "<span style='color:var(--muted)'>(chưa có tên)</span>"}</div>
+    ${val("phone") ? `<div class="sline">📞 ${esc(val("phone"))}</div>` : ""}
+    <div class="sline">🚗 ${esc(val("start") || "?")} → ${esc(val("end") || "?")}${days ? ` · ${esc(days)} ngày` : ""}</div>
+    <div class="srem">Còn lại khi nhận xe: <b>${rem ? esc(rem) + " ₫" : "—"}</b></div>
+    <div class="chips"><a href="#" data-go="surcharge">${raw("surcharge") ? "Phụ thu " + esc(val("surcharge")) : "＋ Phụ thu"}</a>
+      <a href="#" data-go="delivery">${val("delivery") ? "Giao: " + esc(val("delivery")) : "＋ Địa chỉ giao xe"}</a></div>`;
+  if (nc) {
+    html += `<div class="iss">⚠︎ <b>Tên khác nhau giữa các giấy tờ</b> — chạm để chọn tên đúng (sửa thêm nếu cần):
+      ${nc.cands.map(c => `<button data-name="${esc(c.name)}">${esc(c.name)} <small>· ${c.src.join(", ")}</small></button>`).join("")}
+      ${nc.mrz ? `<div style="margin-top:6px;font-size:13px">Dòng mã mặt sau CCCD: ${esc(nc.mrz)}</div>` : ""}</div>`;
+  }
+  html += list.length
+    ? `<div class="iss">⚠︎ <b>Cần kiểm tra:</b> ${list.map(i => `<a href="#" data-go="${i.key}">${F[i.key].vi}${i.msg ? " (" + i.msg + ")" : ""}</a>`).join(", ")}</div>`
+    : nc ? "" : `<div class="ok">✓ Đủ thông tin cho hợp đồng</div>`;
+  box.innerHTML = html; box.hidden = false;
+}
+function goTo(key) {
+  const sec = $("sec_" + secOf[key]); if (sec) sec.open = true;
+  const row = $("row_" + key); row.scrollIntoView({ block: "center", behavior: "smooth" });
+  setTimeout(() => $("f_" + key).focus({ preventScroll: true }), 350);
+}
+$("summary").addEventListener("click", e => {
+  const go = e.target.closest("[data-go]");
+  if (go) { e.preventDefault(); goTo(go.dataset.go); return; }
+  const nb = e.target.closest("[data-name]");
+  if (nb) {
+    setV("name", nb.dataset.name); if (!state.edited.includes("name")) state.edited.push("name");
+    afterChange(); toast("✓ Đã chọn tên — sửa thêm trong mục Khách hàng nếu cần");
+  }
+});
 
 // ---------- Photos (text read by the Shortcut) ----------
 const TYPE_LABEL = { id:"CCCD", license:"GPLX", booking:"Đơn thuê", other:"Khác" };
-const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;" }[c]));
 function renderPhotos() {
   const ps = state.photos;
   $("photoCount").textContent = ps.length ? `Ảnh đã đọc (${ps.length})` : "Ảnh đã đọc";
@@ -191,7 +372,7 @@ function renderPhotos() {
 }
 $("photos").onclick = e => {
   const i = e.target.dataset.del; if (i === undefined) return;
-  e.preventDefault(); state.photos.splice(+i, 1); renderPhotos(); fill();
+  e.preventDefault(); state.photos.splice(+i, 1); renderPhotos(); fill(); toast("Đã xoá ảnh");
 };
 // fresh = a new customer: the previous photos and fields are cleared first (Shortcut and "Dán chữ").
 function addTexts(raw, fresh) {
@@ -199,12 +380,13 @@ function addTexts(raw, fresh) {
   const texts = raw.replace(/\r\n?/g, "\n").split(SEP).map(t => t.trim()).filter(Boolean);
   texts.forEach(text => state.photos.push({ text, type: classify(text), state: "done" }));
   renderPhotos(); fill();
+  if (fresh) { setSections(false); window.scrollTo(0, 0); }
   return texts.length;
 }
 // Run the rules over all photos; fields the user typed in, manual and computed fields are left alone.
 function fill() {
   const r = extract(state.photos), ed = edited();
-  FIELDS.forEach(f => { if (!f.manual && !f.computed && !ed.has(f.key)) $("f_" + f.key).value = r[f.key] || ""; });
+  FIELDS.forEach(f => { if (!f.manual && !f.computed && !ed.has(f.key)) setV(f.key, r[f.key] || ""); });
   const note = $("n_licNo");
   note.textContent = r.licClass ? `Hạng ${r.licClass}` : r.licSkipped ? "không thấy hạng B/B1/B2" : "";
   note.className = r.licSkipped ? "warn" : "";
@@ -218,12 +400,13 @@ $("paste").onclick = async () => {
   try {
     const t = await navigator.clipboard.readText();
     if (!t.trim()) return hint("Bộ nhớ tạm đang trống.", true);
-    hint(`✓ Đã đọc ${addTexts(t, true)} ảnh từ bộ nhớ tạm (khách mới).`);
+    const n = addTexts(t, true); hint(`✓ Đã đọc ${n} ảnh từ bộ nhớ tạm (khách mới).`); toast(`✓ Đã đọc ${n} ảnh`);
   } catch { hint("Không đọc được bộ nhớ tạm — dùng ô <b>Dán chữ thủ công</b> bên dưới.", true); }
 };
 $("addManual").onclick = () => {
   const t = $("manualText").value; if (!t.trim()) return;
-  hint(`Đã thêm ${addTexts(t)} ảnh.`); $("manualText").value = ""; $("manualText").closest("details").open = false;
+  const n = addTexts(t); hint(`Đã thêm ${n} ảnh.`); toast(`✓ Đã thêm ${n} ảnh`);
+  $("manualText").value = ""; $("manualText").closest("details").open = false;
 };
 // The Shortcut opens …/giay-to.html#t=<text>. The text stays on the phone: the part after # is never sent to the server.
 function fromLink() {
@@ -231,45 +414,40 @@ function fromLink() {
   if (!m) return;
   let t = ""; try { t = decodeURIComponent(m[1].replace(/\+/g, "%20")); } catch { t = m[1]; }
   history.replaceState(null, "", location.pathname);       // drop the text from the address bar / history
-  if (t.trim()) hint(`✓ Đã đọc ${addTexts(t, true)} ảnh từ phím tắt (khách mới).`);
+  if (t.trim()) { const n = addTexts(t, true); hint(`✓ Đã đọc ${n} ảnh từ phím tắt (khách mới).`); toast(`✓ Đã đọc ${n} ảnh`); }
 }
 window.addEventListener("hashchange", fromLink);
 
 // ---------- Copy ----------
-async function copyText(text, btn) {
+async function copyText(text, btn, what = "Đã copy") {
   try { await navigator.clipboard.writeText(text); }
   catch { const ta = document.createElement("textarea"); ta.value = text; document.body.append(ta); ta.select(); document.execCommand("copy"); ta.remove(); }
-  if (btn) { const old = btn.textContent; btn.textContent = "✓"; btn.classList.add("done"); setTimeout(() => { btn.textContent = old; btn.classList.remove("done"); }, 1200); }
+  toast("✓ " + what);
+  if (btn && btn.classList.contains("cp")) { btn.textContent = "✓"; btn.classList.add("done"); setTimeout(() => { btn.innerHTML = COPY_ICON; btn.classList.remove("done"); }, 1200); }
 }
 $("fields").addEventListener("click", e => {
-  const k = e.target.dataset.copy; if (k) copyText($("f_" + k).value, e.target);
-  if (e.target.id === "copyCust") { e.preventDefault(); copyText(FIELDS.slice(0, 9).map(f => `${f.vi}: ${$("f_" + f.key).value}`).join("\n"), e.target); }
+  const b = e.target.closest("[data-copy]");
+  if (b) { const k = b.dataset.copy; if (raw(k)) copyText(raw(k), b, "Đã copy " + F[k].vi); else toast(F[k].vi + " đang trống"); return; }
+  if (e.target.id === "copyCust") { e.preventDefault(); copyText(FIELDS.slice(0, 9).map(f => `${f.vi}: ${raw(f.key)}`).join("\n"), null, "Đã copy thông tin khách"); }
 });
-$("copyAll").onclick = e => copyText(FIELDS.map(f => `${f.vi}: ${$("f_" + f.key).value}`).join("\n"), e.target);
+$("copyAll").onclick = () => copyText(FIELDS.map(f => `${f.vi}: ${raw(f.key)}`).join("\n"), null, "Đã copy tất cả");
 
 // ---------- Event text (same as the Mac app) ----------
-const pad2 = n => String(n).padStart(2, "0");
-const vnd = s => { const d = (s || "").replace(/[^\d-]/g, ""); return d ? d.replace(/\B(?=(\d{3})+(?!\d))/g, " ") + " VND" : "—"; };
-function parseVN(s) {   // "10:30 25/12/2026" → {y,mo,d,h,mi}
-  const m = (s || "").match(/(\d{1,2})\s*[:h]\s*(\d{2})?\D+(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{4})/);
-  return m ? { h:+m[1], mi:+(m[2] || 0), d:+m[3], mo:+m[4], y:+m[5] } : null;
-}
+const vnd = s => { const d = (s || "").replace(/[^\d-]/g, ""); return d ? group3(d) + " VND" : "—"; };
 function eventInfo() {
-  const v = k => $("f_" + k).value.trim();
-  const name = v("name").toUpperCase(), a = parseVN(v("start")), b = parseVN(v("end"));
+  const name = val("name").toUpperCase(), a = parseVN(val("start")), b = parseVN(val("end"));
   if (!name) throw "Chưa có Họ và tên.";
   if (!a || !b) throw "Cần Nhận xe và Trả xe dạng giờ:phút ngày/tháng/năm.";
-  const utc = t => Date.UTC(t.y, t.mo - 1, t.d, t.h - 7, t.mi);          // Vietnam time = UTC+7, all year
-  if (utc(b) <= utc(a)) throw "Trả xe phải sau Nhận xe.";
-  const short = t => `${pad2(t.d)}-${pad2(t.mo)} ${pad2(t.h)}:${pad2(t.mi)}`;
+  if (utcOf(b) <= utcOf(a)) throw "Trả xe phải sau Nhận xe.";
+  const short = t => `${p2(t.d)}-${p2(t.mo)} ${p2(t.h)}:${p2(t.mi)}`;
   const title = `${name} ${short(a)} -> ${short(b)}`;
   const notes = [
-    `Khách: ${name}`, `SĐT: ${v("phone") || "—"}`, `Số ngày thuê: ${v("days") ? pad2(+v("days")) : "—"}`, "",
-    `Thành tiền: ${vnd(v("total"))}`, `Đã giữ chỗ: ${vnd(v("deposit"))}`, `Thu khi nhận xe: ${vnd(v("onPickup"))}`,
-    `Số tiền cộng ví chủ xe: ${vnd(v("ownerWallet"))}`, `Phụ thu giao sớm/trả muộn: ${vnd(v("surcharge"))}`,
-    `Tổng thanh toán còn lại: ${vnd(v("remaining"))}`,
+    `Khách: ${name}`, `SĐT: ${val("phone") || "—"}`, `Số ngày thuê: ${val("days") ? p2(+val("days")) : "—"}`, "",
+    `Thành tiền: ${vnd(val("total"))}`, `Đã giữ chỗ: ${vnd(val("deposit"))}`, `Thu khi nhận xe: ${vnd(val("onPickup"))}`,
+    `Số tiền cộng ví chủ xe: ${vnd(val("ownerWallet"))}`, `Phụ thu giao sớm/trả muộn: ${vnd(val("surcharge"))}`,
+    `Tổng thanh toán còn lại: ${vnd(val("remaining"))}`,
   ].join("\n");
-  return { title, notes, start: utc(a), end: utc(b) };
+  return { title, notes, start: utcOf(a), end: utcOf(b) };
 }
 
 // ---------- Calendar: an .ics event, which iPhone offers to add to Calendar ----------
@@ -302,7 +480,7 @@ async function openIcs(ics) {
 
 // ---------- Done checklist per customer ----------
 const CHECKS = [["word", "Hợp đồng"], ["excel", "Excel"], ["cal", "Lịch"], ["msg", "Tin nhắn"]];
-const custKey = () => ["name", "start", "end"].map(k => $("f_" + k).value.trim().toUpperCase()).join("|");
+const custKey = () => ["name", "start", "end"].map(k => val(k).toUpperCase()).join("|");
 const loadDone = () => { const k = custKey(); if (k === "||") return {}; try { return JSON.parse(localStorage.getItem("done:" + k)) || {}; } catch { return {}; } };
 function markDone(what) {
   const k = custKey(); if (k === "||") return;
@@ -328,10 +506,18 @@ $("msg").onclick = () => {
   location.href = `sms:${MESSAGE_TO}&body=` + encodeURIComponent(ev.title + "\n\n" + ev.notes);
 };
 
+// ---------- Action sheets (📤 Gửi and ⋯) ----------
+const openSheet = id => $(id).classList.add("on");
+$("sendBtn").onclick = () => openSheet("sendSheet");
+$("moreBtn").onclick = () => openSheet("moreSheet");
+document.querySelectorAll(".sheet").forEach(s => s.addEventListener("click", e => {
+  if (e.target === s || e.target.closest("button")) s.classList.remove("on");     // tap outside, Huỷ, or any action
+}));
+
 // ---------- Excel & contract: made on this phone, then shared (Save to Files, Zalo, Mail…) ----------
 const XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 const DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
-const values = () => Object.fromEntries(FIELDS.map(f => [f.key, $("f_" + f.key).value.trim()]));
+const values = () => Object.fromEntries(FIELDS.map(f => [f.key, val(f.key)]));
 async function deliver(blob, filename, mime) {
   const file = new File([blob], filename, { type: mime });
   if (navigator.canShare && navigator.canShare({ files: [file] })) {
@@ -347,27 +533,37 @@ async function busy(btn, job) {
   try { await job(); } catch (e) { alert(typeof e === "string" ? e : "Lỗi: " + (e && e.message || e)); }
   finally { btn.textContent = old; btn.disabled = false; }
 }
+// Before a contract: if something is missing or doubtful, the first tap only warns; tap again within 20 s to make it anyway.
+let warnedAt = 0;
+function readyForContract() {
+  const n = issues().length + (nameCheck() ? 1 : 0);
+  if (!n || Date.now() - warnedAt < 20000) return true;
+  warnedAt = Date.now();
+  window.scrollTo({ top: 0, behavior: "smooth" });
+  toast(`⚠︎ Còn ${n} mục cần kiểm tra (xem ô màu cam). Bấm lại để vẫn tạo.`, 3500);
+  return false;
+}
 $("excel").onclick = e => busy(e.target, async () => {
   const v = values(), name = safeName(v.name.toUpperCase());
-  if (await deliver(await buildExcel(buildRow(v)), `data_${name}.xlsx`, XLSX)) markDone("excel");
+  if (await deliver(await buildExcel(buildRow(v)), `data_${name}.xlsx`, XLSX)) { markDone("excel"); toast("✓ Đã tạo Excel"); }
 });
 async function makeContract() {
   const tpl = await kvGet("template");
-  if (!tpl) { hint("Chưa có mẫu hợp đồng — bấm <b>Chọn mẫu…</b> ở dưới và chọn HDTX Final.docx.", true); $("pickTpl").scrollIntoView({ block: "center" }); return null; }
+  if (!tpl) { hint("Chưa có mẫu hợp đồng — bấm <b>Chọn mẫu…</b> ở dưới và chọn HDTX Final.docx.", true); toast("Chưa có mẫu hợp đồng"); $("pickTpl").scrollIntoView({ block: "center" }); return null; }
   const v = values(), name = safeName(v.name.toUpperCase());
   const { blob, missing } = await buildContract(tpl.data, buildRow(v));
   if (missing.length) hint(`Mẫu có trường chưa có dữ liệu (để trống): ${missing.join(", ")}`, true);
   return { blob, file: `HDTX ${name}.docx` };
 }
-$("word").onclick = e => busy(e.target, async () => {
-  const c = await makeContract(); if (c && await deliver(c.blob, c.file, DOCX)) markDone("word");
-});
+$("word").onclick = e => { if (readyForContract()) busy(e.target, async () => {
+  const c = await makeContract(); if (c && await deliver(c.blob, c.file, DOCX)) { markDone("word"); toast("✓ Đã tạo hợp đồng"); }
+}); };
 // PDF: iPhone turns the Word file into a PDF with Apple's own converter — the "Tạo PDF" Shortcut in the share sheet.
-$("pdf").onclick = e => busy(e.target, async () => {
+$("pdf").onclick = e => { if (readyForContract()) busy(e.target, async () => {
   const c = await makeContract(); if (!c) return;
-  hint("Trong bảng chia sẻ, chọn <b>Tạo PDF</b> (phím tắt) để lưu hợp đồng thành PDF.");
+  toast("Trong bảng chia sẻ, chọn «Tạo PDF»", 2500);
   if (await deliver(c.blob, c.file, DOCX)) markDone("word");
-});
+}); };
 // Template: picked once from Files, kept only on this phone.
 async function showTemplate() {
   const t = await kvGet("template").catch(() => null);
@@ -381,7 +577,7 @@ $("tplFile").onchange = async e => {
     const data = new Uint8Array(await f.arrayBuffer()), fields = await checkTemplate(data);
     const saved = new Date().toLocaleString("vi-VN", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit", year: "numeric" });
     await kvSet("template", { name: f.name, data, fields, saved });
-    hint(`✓ Đã lưu mẫu hợp đồng (${fields} trường trộn thư).`); showTemplate();
+    hint(`✓ Đã lưu mẫu hợp đồng (${fields} trường trộn thư).`); toast("✓ Đã lưu mẫu hợp đồng"); showTemplate();
   } catch (err) { hint(typeof err === "string" ? err : "Không đọc được file mẫu.", true); }
 };
 
@@ -390,12 +586,12 @@ $("newCust").onclick = () => {
   if (!confirm("Xoá ảnh và toàn bộ thông tin để nhập khách mới?")) return;
   state = { photos: [], values: {}, edited: [] }; save();
   FIELDS.forEach(f => $("f_" + f.key).value = "");
-  renderPhotos(); fill(); hint("Đã xoá. Bấm <b>Đọc giấy tờ</b> cho khách mới.");
+  renderPhotos(); fill(); setSections(true); hint("Đã xoá. Bấm <b>Đọc giấy tờ</b> cho khách mới."); toast("Đã xoá — khách mới");
 };
 
 // ---------- Start ----------
-FIELDS.forEach(f => { $("f_" + f.key).value = state.values[f.key] || ""; });
-renderPhotos(); fill(); fromLink(); showTemplate();
+FIELDS.forEach(f => setV(f.key, state.values[f.key] || ""));
+renderPhotos(); fill(); setSections(!hasData()); fromLink(); showTemplate();
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
 </script>
 </body>
