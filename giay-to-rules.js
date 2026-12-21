@@ -250,7 +250,9 @@ function columnMoney(text, labelRe) {
     const k = labels.findIndex(l => new RegExp(labelRe.source).test(norm(l)));
     if (k < 0) continue;
     const fromEnd = labels.length - 1 - k;
+    // More amounts than labels: the extra amounts belong to rows higher up the screen, so line up from the bottom.
     const v = labels.length === values.length ? values[k]
+            : values.length > labels.length ? values[values.length - 1 - fromEnd]
             : k <= fromEnd ? values[k] : values[values.length - 1 - fromEnd];
     if (v) return v;
   }
@@ -289,5 +291,7 @@ function extract(photos) {
   // Prices: booking screenshots first, then anything else.
   const moneyT = of("booking", "other", "license", "id");
   MONEY_KEYS.forEach((k, i) => r[k] = first(moneyT, t => moneyAfterLabel(t, MONEY_LABELS[i])));
+  // Đơn giá not paired with its label: the first "… /ngày" amount on the price table is the daily rate.
+  if (!r.unitPrice) r.unitPrice = first(moneyT, t => { const l = t.split("\n").find(l => /\/\s*ngay/.test(norm(l)) && money(l)); return l ? money(l) : ""; });
   return r;
 }
