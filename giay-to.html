@@ -103,10 +103,11 @@
   <div class="checks" id="checks"></div>
   <div class="row">
     <button id="word" class="primary">📄 Hợp đồng</button>
+    <button id="pdf" class="primary">🧾 PDF</button>
     <button id="excel" class="secondary">📊 Excel</button>
-    <button id="copyAll" class="secondary">Copy tất cả</button>
   </div>
   <div class="row">
+    <button id="copyAll" class="secondary">Copy tất cả</button>
     <button id="cal" class="primary">📅 Lịch</button>
     <button id="msg" class="primary">💬 Tin nhắn</button>
   </div>
@@ -175,7 +176,7 @@ function afterChange() {
   state.values = Object.fromEntries(FIELDS.map(f => [f.key, $("f_" + f.key).value]));
   save(); renderChecks();
   const any = FIELDS.some(f => $("f_" + f.key).value);
-  $("copyAll").disabled = $("cal").disabled = $("msg").disabled = $("excel").disabled = $("word").disabled = !any;
+  $("copyAll").disabled = $("cal").disabled = $("msg").disabled = $("excel").disabled = $("word").disabled = $("pdf").disabled = !any;
 }
 
 // ---------- Photos (text read by the Shortcut) ----------
@@ -350,13 +351,22 @@ $("excel").onclick = e => busy(e.target, async () => {
   const v = values(), name = safeName(v.name.toUpperCase());
   if (await deliver(await buildExcel(buildRow(v)), `data_${name}.xlsx`, XLSX)) markDone("excel");
 });
-$("word").onclick = e => busy(e.target, async () => {
+async function makeContract() {
   const tpl = await kvGet("template");
-  if (!tpl) { hint("Chưa có mẫu hợp đồng — bấm <b>Chọn mẫu…</b> ở dưới và chọn HDTX Final.docx.", true); $("pickTpl").scrollIntoView({ block: "center" }); return; }
+  if (!tpl) { hint("Chưa có mẫu hợp đồng — bấm <b>Chọn mẫu…</b> ở dưới và chọn HDTX Final.docx.", true); $("pickTpl").scrollIntoView({ block: "center" }); return null; }
   const v = values(), name = safeName(v.name.toUpperCase());
   const { blob, missing } = await buildContract(tpl.data, buildRow(v));
   if (missing.length) hint(`Mẫu có trường chưa có dữ liệu (để trống): ${missing.join(", ")}`, true);
-  if (await deliver(blob, `HDTX ${name}.docx`, DOCX)) markDone("word");
+  return { blob, file: `HDTX ${name}.docx` };
+}
+$("word").onclick = e => busy(e.target, async () => {
+  const c = await makeContract(); if (c && await deliver(c.blob, c.file, DOCX)) markDone("word");
+});
+// PDF: iPhone turns the Word file into a PDF with Apple's own converter — the "Tạo PDF" Shortcut in the share sheet.
+$("pdf").onclick = e => busy(e.target, async () => {
+  const c = await makeContract(); if (!c) return;
+  hint("Trong bảng chia sẻ, chọn <b>Tạo PDF</b> (phím tắt) để lưu hợp đồng thành PDF.");
+  if (await deliver(c.blob, c.file, DOCX)) markDone("word");
 });
 // Template: picked once from Files, kept only on this phone.
 async function showTemplate() {
