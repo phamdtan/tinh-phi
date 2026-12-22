@@ -46,6 +46,7 @@ var OneDrive = (function () {
     if (!r.ok) { const e = Error((j.error && j.error.message) || "Lỗi OneDrive " + r.status); e.status = r.status; throw e; } return j;
   }
   const write = (path, data, etag) => call(at(path) + "/content", { method: "PUT", headers: { "Content-Type": "application/json", ...(etag ? { "If-Match": etag } : {}) }, body: JSON.stringify(data) });
+  const putFile = (path, blob) => call(at(path) + "/content", { method: "PUT", headers: { "Content-Type": blob.type || "application/octet-stream" }, body: blob });
   const ITEM = "https://graph.microsoft.com/v1.0/me/drive/items/", item = (id, x = "") => call(ITEM + id + x);
   const patch = (id, body) => call(ITEM + id, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
   async function folder(name) { try { return await call(ROOT + "/children", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name, folder: {}, "@microsoft.graph.conflictBehavior": "fail" }) }); } catch (e) { if (e.status === 409) return info(name); throw e; } }
@@ -72,5 +73,5 @@ var OneDrive = (function () {
     }
   }
   const signOut = () => localStorage.removeItem(KEY);
-  return { signIn, start, age, signOut, item, patch, folder, bytes, write, read, info, list, remove, upload, SignIn };
+  return { putFile, signIn, start, age, signOut, item, patch, folder, bytes, write, read, info, list, remove, upload, SignIn };
 })();

@@ -193,4 +193,4 @@ async function checkTemplate(buf) {
   return n;
 }
 
-return { buildContract, safeName, HEADERS: EXCEL_HEADERS }; })();
+return { zip, buildContract, safeName, HEADERS: EXCEL_HEADERS }; })();

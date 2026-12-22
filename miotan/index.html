@@ -44,7 +44,7 @@ body.mio .sec h2,body.dir .sec h2{color:var(--acc)}.card{overflow:hidden}.card .
 </style></head><body>
 <nav><b>Miotan</b><button data-v="home">Hôm nay</button><button data-v="trips">Chuyến</button><button data-v="people">Khách</button><button data-v="fund">Quỹ</button><button data-v="report">Báo cáo</button></nav>
 <div id="clock" aria-label="Giờ Việt Nam"></div><main id="main"></main><dialog id="dlg"></dialog><dialog id="view" aria-label="Xem ảnh"></dialog><div id="toast" role="status"></div>
-<script src="calc.js"></script><script src="rules.js"></script><script src="files.js"></script><script src="etc.js"></script><script src="qr.js"></script><script src="onedrive.js"></script><script src="cloud.js"></script><script>
+<script src="calc.js"></script><script src="rules.js"></script><script src="files.js"></script><script src="book.js"></script><script src="etc.js"></script><script src="qr.js"></script><script src="onedrive.js"></script><script src="cloud.js"></script><script>
 const $ = s => document.querySelector(s), n = Calc.n;
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => "&#" + c.charCodeAt(0) + ";");
 const dots = v => (v < 0 ? "−" : "") + String(Math.abs(Math.round(v))).replace(/\B(?=(\d{3})+$)/g, "."), vnd = v => dots(n(v)) + "đ";
@@ -128,7 +128,7 @@ const V = {
     return `<div class="bar"><h1>Quỹ</h1><button class="btn" data-do="audit">Kiểm quỹ</button><button class="btn" data-do="earn">＋ Thu</button><button class="btn p" data-do="spend">＋ Chi</button></div>
     <div class="stats">${stat("Trong quỹ", vnd(f.total))}${stat("Trong đó tiền cọc", vnd(f.held))}${stat("Được dùng", vnd(f.free), f.free < 0 ? "bad" : "good")}</div>
     <h2>Trả hằng tháng, tháng ${mon(m)}</h2><div class="bar">${MONTHLY.map(([c, a]) => { const done = D.ledger.some(l => l.category === c && (l.months || "").split(",").includes(m)); return `<button class="btn" data-monthly="${c}">${done ? "✓ " : ""}${c} ${vnd(a)}</button>`; }).join("")}</div>
-    <h2>Lịch sử</h2><div class="bar"><select data-f="fm" aria-label="Tháng">${opts([["", "Mọi tháng"], ...months.map(m => [m, "Tháng " + mon(m)])], F.fm)}</select><select data-f="fc" aria-label="Loại">${opts([["", "Mọi loại"], ["Chuyến", "Chuyến"], ...CATS.map(c => [c, c])], F.fc)}</select><span class="mut">Cộng: ${vnd(r.reduce((s, x) => s + x.amount, 0))}</span></div>
+    <h2>Lịch sử</h2>${CLOUD ? CLOUD.bookLine() : ""}<div class="bar"><select data-f="fm" aria-label="Tháng">${opts([["", "Mọi tháng"], ...months.map(m => [m, "Tháng " + mon(m)])], F.fm)}</select><select data-f="fc" aria-label="Loại">${opts([["", "Mọi loại"], ["Chuyến", "Chuyến"], ...CATS.map(c => [c, c])], F.fc)}</select><span class="mut">Cộng: ${vnd(r.reduce((s, x) => s + x.amount, 0))}</span></div>
     ${list(r.map(x => `<button class="row" ${x.attr}><span class="c">${x.date.slice(8)}/${x.date.slice(5, 7)}</span><span>${esc(x.title)}<small>${esc(x.sub || "")}</small></span><span class="m ${x.amount < 0 ? "bad" : "good"}">${x.amount > 0 ? "+" : ""}${vnd(x.amount)}</span></button>`), "Không có khoản nào")}`;
   },
   report() {
