@@ -249,6 +249,36 @@ var Cloud = (function () {
     const e = heic ? "jpg" : m.file.split(".").pop().toLowerCase(), type = { pdf: "application/pdf", png: "image/png", webp: "image/webp", gif: "image/gif", docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", doc: "application/msword" }[e] || "image/jpeg";
     return new File([f], `${name}.${e}`, { type });
   }
+  const firstName = n => { const w = String(n || "").trim().split(/\s+/).pop().toLocaleLowerCase("vi"); return w.charAt(0).toLocaleUpperCase("vi") + w.slice(1); };
+  const SELF = { anh: "em", "chị": "em", "chú": "con", "cô": "con" };
+  function notesText(id, you) { // you: anh, chị, chú, cô, or "" to use the customer's first name
+    const t = row(data, "trips", id), p = row(data, "customers", t.customer_id) || {}, name = firstName(p.name), y = you || name, me = SELF[you] || "mình";
+    return `Chào ${you ? `${you} ${name}`.trim() : name}, một số thông tin ${y} cần lưu ý như sau:
+- Nhận xe: ${t.start ? when(t.start, t.start_time) : "…"}; Trả xe: ${t.end ? when(t.end, t.end_time) : "…"}
+- Giới hạn: ${t.days ? dots(Calc.KM_DAY * t.days) : "…"} km cho ${t.days || "…"} ngày
+- xe ${me} khi bàn giao cho ${y} sẽ có pin trên 90%
+- phí sạc ${me} tính là ${Calc.RATE}đ/km, ví dụ tổng quãng đường ${y} đi là 100km, phí sạc là ${Calc.RATE} x 100 = ${dots(Calc.RATE * 100)}đ
+- ${y} cố gắng giúp ${me} sạc đầy mỗi lần sạc
+- không để xe dưới 10% pin
+- lúc trả xe ${y} không cần sạc lại pin
+- xe bẩn ${me} xin phép phụ thu từ 90k (rửa xe) đến 120k (rửa xe + hút bụi) tuỳ tình trạng lúc nhận
+- nếu ${y} chưa dùng qua xe điện có thể báo đến sớm hơn để ${me} hướng dẫn ạ
+- xe từ 100% pin có thể đi ~ 350km là còn 20% pin. tuỳ vào sử dụng điều hoà, loại đường đi cũng như cách chạy xe có thể chênh lệch nhẹ.
+- ${y} có thể sử dụng app “Trạm Sạc EV” hoặc web https://tramev.vn/ban-do-tram-sac để tìm trạm sạc cũng như lên kế hoạch di chuyển
+- ${y} gặp khó khăn khi tìm trạm sạc có thể liên hệ ${me} để được giúp đỡ`;
+  }
+  function shareNotes(id) {
+    const t = row(data, "trips", id), name = firstName((row(data, "customers", t.customer_id) || {}).name), d = document.createElement("dialog"), q = s => d.querySelector(s);
+    const miss = [!(t.start && t.start_time) && "giờ nhận xe", !(t.end && t.end_time) && "giờ trả xe", !t.days && "số ngày thuê"].filter(Boolean);
+    d.className = "share"; d.setAttribute("aria-label", "Lưu ý cho khách"); d.innerHTML = `<form><header><h1>Lưu ý cho khách</h1><button type="button" class="btn" data-x>Đóng</button></header>
+      <div class="sec"><h2>Gọi khách là</h2><div class="you">${[...Object.keys(SELF), ...(name ? [""] : [])].map(y => `<button type="button" class="btn" aria-pressed="false" data-you="${y}">${esc(y || name)}</button>`).join("")}</div>
+      ${miss.length ? `<div class="warn">Chuyến này chưa có ${miss.join(", ")}.</div>` : ""}
+      <p class="mut" data-hint>Chọn cách gọi để tạo tin nhắn.</p><textarea rows="16" aria-label="Tin nhắn cho khách" hidden></textarea><button type="button" class="btn p" data-copy hidden>Copy</button></div></form>`;
+    const box = q("textarea");
+    d.querySelectorAll("[data-you]").forEach(b => b.onclick = () => { d.querySelectorAll("[data-you]").forEach(x => { x.classList.toggle("p", x === b); x.setAttribute("aria-pressed", x === b); }); box.value = notesText(id, b.dataset.you); box.hidden = q("[data-copy]").hidden = false; q("[data-hint]").textContent = "Bạn có thể sửa chữ trước khi copy."; });
+    q("[data-copy]").onclick = async () => { try { await navigator.clipboard.writeText(box.value); toast("✓ Đã copy"); } catch { box.select(); toast("Không copy được, hãy giữ vào chữ để copy"); } };
+    q("form").onsubmit = e => e.preventDefault(); q("[data-x]").onclick = () => d.close(); d.onclose = () => d.remove(); document.body.append(d); d.showModal();
+  }
   function shareTrip(id) {
     const text = tripText(id), { list, warn } = tripFiles(id), d = document.createElement("dialog"), q = s => d.querySelector(s), can = !!navigator.share; let k = 0;
     for (const x of list) x.name = x.m.kind === "giayto" ? `Giay to ${++k}` : (x.m.name || "Hop dong").replace(/\.[^.]+$/, "");
@@ -267,6 +297,7 @@ var Cloud = (function () {
   const docTagOf = m => /\.pdf$/i.test(m.file) ? "PDF" : /\.docx?$/i.test(m.file) ? "Word" : "Ảnh";
   async function act(a, t) {
     if (a === "share") return shareTrip(t.id);
+    if (a === "notes") return shareNotes(t.id);
     if (a === "contract") {
       const { r, g } = paper(t.id), blank = Object.keys(NEED).filter(k => !g[k]).map(k => NEED[k]); if (blank.length && !await ask(`Còn trống: ${blank.join(", ")}.\n\nVẫn tạo file?`)) return;
       toast("Đang tạo hợp đồng…"); let name, c; try { name = `HDTX ${Files.safeName(g["Họ tên"])}.docx`; const tpl = await OneDrive.bytes(TEMPLATE); let code = row(data, "trips", t.id).code; if (!code && t.status !== "huy") code = (await save("trips", { id: t.id, code: "next" })).code; c = await Files.buildContract(tpl, r, code); } catch (e) { throw e.status === 404 ? Error(`Không thấy "${TEMPLATE}" trong thư mục Miotan trên OneDrive`) : typeof e === "string" ? Error(e) : e; }
