@@ -58,7 +58,7 @@ var Cloud = (function () {
       d.oncancel = e => e.preventDefault(); d.onclose = () => { if (d.isConnected) d.showModal(); }; d.showModal();
     });
   }
-  const LOCKED = '[data-cloud="backup"],[data-calok],[data-do="newtrip"],[data-do="spend"],[data-do="earn"],[data-do="audit"],[data-do="newperson"],[data-edit],[data-step],[data-monthly],[data-act],[data-retry],[data-drop],[data-del],.pick,#view [data-r],#dlg footer .btn.p';
+  const LOCKED = '[data-cloud="backup"],[data-calok],[data-tidy],[data-do="newtrip"],[data-do="spend"],[data-do="earn"],[data-do="audit"],[data-do="newperson"],[data-edit],[data-step],[data-monthly],[data-act],[data-retry],[data-drop],[data-del],.pick,#view [data-r],#dlg footer .btn.p';
   addEventListener("click", e => { if (ro() && e.target.closest(LOCKED)) { e.preventDefault(); e.stopImmediatePropagation(); toast(off ? OFF : VIEW); } else if (off && e.target.closest("[data-media]")) { e.preventDefault(); e.stopImmediatePropagation(); toast("Ảnh, video và hợp đồng cần có mạng"); } }, true);
   // Apply one change to the newest copy. If another device saved in between, take its copy and apply the change again.
   const change = fn => off ? Promise.reject(Error(OFF)) : role !== "full" ? Promise.reject(Error(VIEW)) : chain = chain.catch(() => {}).then(async () => {
@@ -141,6 +141,20 @@ var Cloud = (function () {
     }
     await change(d => { const x = row(d, table, id); x.deleted = undo ? 0 : 1; x.updated = stamp(); }); return { ok: true, gone };
   }
+  // Which of a trip's files are no longer in Miotan's folder? A file counts as gone only if it is missing from its folder AND OneDrive says it does not exist; a moved file, a lost connection or any other error marks nothing.
+  const gone = new Set(), seen = new Map();
+  const lost = async ids => { const out = []; for (let i = 0; i < ids.length; i += 6) out.push(...(await Promise.all(ids.slice(i, i + 6).map(async id => { try { await OneDrive.item(row(data, "media", id).item); return 0; } catch (e) { if (e.status === 404) return id; throw e; } }))).filter(Boolean)); return out; };
+  async function check(trip, force) {
+    if (off || !force && Date.now() - (seen.get(trip) || 0) < 20000) return false; seen.set(trip, Date.now()); const t = row(data, "trips", trip), ms = data.media.filter(m => m.trip_id === trip && !m.deleted && m.item);
+    try {
+      const here = new Set(t && t.media_dir && ms.length ? (await Promise.all([...new Set(ms.map(m => m.kind))].map(k => OneDrive.list(`${HOME}/${t.media_dir}/${SUB[k]}`)))).flat().map(f => f.id) : []), g = new Set(await lost(ms.filter(m => !here.has(m.item)).map(m => m.id)));
+      let diff = false; for (const m of ms) if (g.has(m.id) !== gone.has(m.id)) { diff = true; g.has(m.id) ? gone.add(m.id) : gone.delete(m.id); } return diff;
+    } catch (e) { console.warn("check", e.message); return false; }
+  }
+  async function tidy(ids) {
+    const g = await lost(ids.filter(id => { const m = row(data, "media", id); return m && !m.deleted && m.item; })); for (const id of ids) if (!g.includes(id)) gone.delete(id);
+    if (g.length) await change(d => { for (const id of g) { const m = row(d, "media", id); m.deleted = 1; m.updated = stamp(); } }); return g.length;
+  }
   async function send(trip, kind, file, onp) {
     if (off) throw Error(OFF); if (role !== "full") throw Error(VIEW);
     const name = file.name.replace(/[\x00-\x1f/\\]/g, "_").slice(-120), e = (name.match(/\.[^.]+$/) || [""])[0].toLowerCase(), t = row(data, "trips", trip); let lock;
@@ -214,13 +228,13 @@ var Cloud = (function () {
   }
   async function act(a, t) {
     if (a === "contract") {
-      const { r, g } = paper(t.id), blank = Object.keys(NEED).filter(k => !g[k]).map(k => NEED[k]); if (blank.length && !confirm(`Còn trống: ${blank.join(", ")}.\n\nVẫn tạo file?`)) return;
+      const { r, g } = paper(t.id), blank = Object.keys(NEED).filter(k => !g[k]).map(k => NEED[k]); if (blank.length && !await ask(`Còn trống: ${blank.join(", ")}.\n\nVẫn tạo file?`)) return;
       toast("Đang tạo hợp đồng…"); let name, c; try { name = `HDTX ${Files.safeName(g["Họ tên"])}.docx`; const tpl = await OneDrive.bytes(TEMPLATE); let code = row(data, "trips", t.id).code; if (!code && t.status !== "huy") code = (await save("trips", { id: t.id, code: "next" })).code; c = await Files.buildContract(tpl, r, code); } catch (e) { throw e.status === 404 ? Error(`Không thấy "${TEMPLATE}" trong thư mục Miotan trên OneDrive`) : typeof e === "string" ? Error(e) : e; }
       const m = await send(t.id, "hopdong", new File([c.blob], name)); await save("trips", { id: t.id, contract_at: hm() }); let show = m, bad = ""; toast("Đang tạo PDF…"); try { show = await toPdf(m); } catch (e) { bad = e.message; }
       await load(); viewer(show.id); return toast(bad ? `Đã lưu file Word. ${bad}, bấm «Tạo PDF» để thử lại` : "✓ Đã lưu hợp đồng Word và PDF vào chuyến");
     }
     const cal = a === "calendar", ev = eventOf(t.id), at = cal ? t.cal_at : t.msg_at;
-    if (!confirm(`${at ? `⚠︎ Đã mở ${cal ? "Lịch" : "tin nhắn"} lúc ${at}. Làm lại có thể bị trùng.\n\n` : ""}${cal ? "Mở Lịch để thêm sự kiện này?" : `Soạn tin nhắn này tới ${MESSAGE_TO}?`}\n\n${ev.title}\n\n${ev.notes}`)) return;
+    if (!await ask(`${at ? `⚠︎ Đã mở ${cal ? "Lịch" : "tin nhắn"} lúc ${at}. Làm lại có thể bị trùng.\n\n` : ""}${cal ? "Mở Lịch để thêm sự kiện này?" : `Soạn tin nhắn này tới ${MESSAGE_TO}?`}\n\n${ev.title}\n\n${ev.notes}`)) return;
     await save("trips", { id: t.id, [cal ? "cal_at" : "msg_at"]: hm(), ...(cal ? { cal_for: Calc.calKey(t) } : {}) }); await load();
     if (!cal) return open(`sms:${MESSAGE_TO}&body=` + encodeURIComponent(ev.title + "\n\n" + ev.notes));
     const text = ics(ev, t.id);
@@ -238,9 +252,9 @@ var Cloud = (function () {
         <div class="sec"><b>${can ? "2. " : ""}Dán chữ vào Miotan</b><p class="mut" style="margin:4px 0 10px">Phím tắt chạy xong thì quay lại đây và bấm nút này.</p><button type="button" class="btn" data-p>Dán chữ</button><p class="bad" data-e style="margin:8px 0 0"></p><details style="margin-top:10px"><summary>Dán bằng tay</summary><textarea rows="4" style="width:100%;font:16px inherit;margin:8px 0" aria-label="Chữ trong ảnh"></textarea><button type="button" class="btn" data-m>Dùng chữ này</button></details></div>
         <footer><button type="button" class="btn" data-n>Bỏ qua, tự điền</button></footer></form>`;
       const q = s => d.querySelector(s), end = v => { d.onclose = null; d.close(); d.remove(); done(v); }, say = t => q("[data-e]").textContent = t;
-      const use = s => { const a = (s || "").replace(/\r\n?/g, "\n").split(/\s*@@@\s*/); if (!s || !s.trim()) return say("Chưa có chữ nào. Chạy phím tắt trước, rồi bấm lại.");
+      const use = async s => { const a = (s || "").replace(/\r\n?/g, "\n").split(/\s*@@@\s*/); if (!s || !s.trim()) return say("Chưa có chữ nào. Chạy phím tắt trước, rồi bấm lại.");
         if (s === lastText) return say("Đây là chữ của lần đọc trước. Chạy phím tắt cho các ảnh này trước."); 
-        if (a.length !== files.length && !confirm(`Đã chọn ${files.length} ảnh nhưng có chữ của ${a.length} ảnh. Vẫn dùng?`)) return; lastText = s;
+        if (a.length !== files.length && !await ask(`Đã chọn ${files.length} ảnh nhưng có chữ của ${a.length} ảnh. Vẫn dùng?`)) return; lastText = s;
         if (a.length > files.length) a.splice(files.length - 1, a.length, a.slice(files.length - 1).join("\n")); end(files.map((_, i) => a[i] || "")); };
       if (can) q("[data-s]").onclick = () => navigator.share({ files }).then(() => { q("[data-p]").classList.add("p"); q("[data-s]").classList.remove("p"); }).catch(e => e.name === "AbortError" || say("Không mở được bảng chia sẻ"));
       q("[data-p]").onclick = async () => { let s; try { s = await navigator.clipboard.readText(); } catch { q("details").open = true; return say("Không đọc được bộ nhớ tạm. Dán vào ô bên dưới."); } use(s); };
@@ -270,11 +284,11 @@ var Cloud = (function () {
   const idle = () => !document.querySelector("dialog[open]") && !UP.some(u => !u.error);
   document.addEventListener("visibilitychange", async () => {        // back in the app: show what another device may have changed
     if (document.visibilityState !== "visible") { away = Date.now(); return; } if (!data) return; if (off && await reach()) return location.reload();
-    if (codes() && !locked && away && Date.now() - away > 5 * 60000) { setRole2(); await gate(); draw(); } if (off || locked || !idle()) return; if (OneDrive.age() > 20) return location.reload();
+    if (codes() && !locked && away && Date.now() - away > 5 * 60000) { setRole2(); await gate(); draw(); } if (!off && !locked) probe(); if (off || locked || !idle()) return; if (OneDrive.age() > 20) return location.reload();
     try { const it = await OneDrive.info(FILE); if (it.cTag !== tag && idle()) { await chain.catch(() => {}); await pull(); if (idle()) { const y = scrollY; await load(); scrollTo(0, y); } } } catch {}
   });
   const foot = () => off ? `<p class="mut" style="margin-top:26px">Dữ liệu lưu trên máy này lúc ${read}. ${codes() ? '<button class="btn" data-cloud="lock">Khoá</button>' : ""}</p>` : `<p class="mut" style="margin-top:26px">Dữ liệu trong OneDrive, cập nhật lúc ${read}. <button class="btn" data-cloud="again">Làm mới</button> ${codes() ? '<button class="btn" data-cloud="lock">Khoá</button> ' : ""}<button class="btn" data-cloud="backup">Khôi phục</button> <button class="btn" data-cloud="out">Đăng xuất</button></p>`;
-  document.addEventListener("click", async e => { const b = e.target.closest("[data-cloud]"); if (!b) return; if (b.dataset.cloud === "on") { b.disabled = true; if (await reach()) return location.reload(); b.disabled = false; return toast("Vẫn chưa có mạng"); } if (b.dataset.cloud === "backup") return restoreForm(); if (b.dataset.cloud === "lock") { setRole2(); await gate(); return draw(); } if (b.dataset.cloud === "out") { if (!confirm("Đăng xuất Miotan trên máy này? Dữ liệu vẫn còn trong OneDrive.")) return; OneDrive.signOut(); caches.delete("miotan-data"); setRole(""); data = null; return login(); } b.disabled = true; try { await pull(); await load(); toast("✓ Đã làm mới"); } catch (x) { toast("Lỗi: " + x.message); b.disabled = false; } });
+  document.addEventListener("click", async e => { const b = e.target.closest("[data-cloud]"); if (!b) return; if (b.dataset.cloud === "on") { b.disabled = true; if (await reach()) return location.reload(); b.disabled = false; return toast("Vẫn chưa có mạng"); } if (b.dataset.cloud === "backup") return restoreForm(); if (b.dataset.cloud === "lock") { setRole2(); await gate(); return draw(); } if (b.dataset.cloud === "out") { if (!await ask("Đăng xuất Miotan trên máy này? Dữ liệu vẫn còn trong OneDrive.")) return; OneDrive.signOut(); caches.delete("miotan-data"); setRole(""); data = null; return login(); } b.disabled = true; try { await pull(); await load(); toast("✓ Đã làm mới"); } catch (x) { toast("Lỗi: " + x.message); b.disabled = false; } });
 
   // ---- first run: copy everything over from the folder made on the Mac. The data file goes last, so a stopped copy can simply be started again.
   function setup() {
@@ -308,5 +322,5 @@ var Cloud = (function () {
     if (path === "/api/delete") return remove(b.table, b.id, b.undo);
     throw Error("Chức năng này chỉ có trên máy Mac");
   }
-  return { api, backups, peek, restore, send, src, docButtons, act, texts, start, foot, bookLine, viewOnly: ro };
+  return { check, tidy, gone, api, backups, peek, restore, send, src, docButtons, act, texts, start, foot, bookLine, viewOnly: ro };
 })();

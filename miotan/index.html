@@ -18,7 +18,8 @@ table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;font
 dialog{border:0;border-radius:14px;background:var(--bg);color:inherit;width:min(720px,100vw);max-height:94vh;padding:0}dialog::backdrop{background:#0008}dialog form{padding:18px}dialog header{display:flex;align-items:center;gap:10px;margin-bottom:12px}dialog header h1{flex:1}
 .g{display:grid;grid-template-columns:repeat(auto-fit,minmax(195px,1fr));gap:10px}.g label{font-size:14px;color:var(--mut)}.g label>*{display:block;margin-top:3px;color:var(--ink);font-size:16px}.g .w{grid-column:1/-1}
 footer{position:sticky;bottom:0;background:var(--bg);display:flex;gap:8px;padding:12px 0 2px;margin-top:14px;border-top:1px solid var(--line);flex-wrap:wrap}footer .btn.p{margin-left:auto}
-#toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:#16202c;color:#fff;border-radius:10px;padding:11px 16px;display:none;gap:14px;z-index:9}#toast button{background:none;border:0;color:#8dbdff;font:inherit;font-weight:600;cursor:pointer}
+#toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:#16202c;color:#fff;border-radius:10px;padding:11px 16px;display:none;gap:14px;z-index:9}#toast{right:auto;top:auto;margin:0;border:0;width:max-content;max-width:calc(100vw - 32px)}.grid .lost{position:relative;opacity:.75;outline:2px dashed var(--warn);outline-offset:-2px}.lost em{position:absolute;inset:0 0 34px;display:flex;align-items:center;justify-content:center;text-align:center;font-style:normal;font-size:13px;padding:6px;color:var(--warn)}dialog.sure{height:fit-content;min-height:0;margin:auto;inset:0;border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--ink);padding:18px;width:min(400px,calc(100vw - 40px));max-width:none;max-height:80dvh;overflow:auto}.sure p{margin:0 0 16px;white-space:pre-line;overflow-wrap:anywhere}.sure div{display:flex;gap:10px}.sure .btn{flex:1}.sure::backdrop{background:#0009}
+#toast button{background:none;border:0;color:#8dbdff;font:inherit;font-weight:600;cursor:pointer}
 @media(max-width:560px){dialog{max-height:100vh;height:100vh;border-radius:0;max-width:100vw}.row{grid-template-columns:36px 1fr auto;padding:11px}nav{padding:6px 8px}nav b{display:none}}
 .row.ppl{grid-template-columns:76px 1fr auto}.row.ppl .c{white-space:nowrap}
 .car{margin:14px 2px 0;font-size:15px;color:var(--mut)}.car button{border:0;background:none;padding:4px 0;margin-right:12px;font:inherit;color:var(--ink);cursor:pointer;text-align:left}.car button:hover{text-decoration:underline}.car .out{color:var(--warn)}
@@ -64,7 +65,7 @@ html.saving:before{content:"";position:fixed;top:0;left:0;right:0;height:3px;z-i
 @media(prefers-reduced-motion:reduce){*,:before,:after,::backdrop{animation-duration:.01ms!important;transition:none!important}.btn.wait:before,html.saving:before,.sk{animation-duration:1.6s!important}}
 </style></head><body>
 <nav><b>Miotan</b><button data-v="home">Hôm nay</button><button data-v="trips">Chuyến</button><button data-v="people">Khách</button><button data-v="fund">Quỹ</button><button data-v="report">Báo cáo</button></nav>
-<div id="hd"><button class="logo" data-v="home" aria-label="Miotan, về Hôm nay"><img src="icon.png" alt="">Miotan</button><div id="clock" aria-label="Giờ Việt Nam"></div></div><main id="main"></main><dialog id="dlg"></dialog><dialog id="view" aria-label="Xem ảnh"></dialog><div id="toast" role="status"></div>
+<div id="hd"><button class="logo" data-v="home" aria-label="Miotan, về Hôm nay"><img src="icon.png" alt="">Miotan</button><div id="clock" aria-label="Giờ Việt Nam"></div></div><main id="main"></main><dialog id="dlg"></dialog><dialog id="view" aria-label="Xem ảnh"></dialog><div id="toast" role="status" popover="manual"></div>
 <script src="calc.js"></script><script src="rules.js"></script><script src="files.js"></script><script src="book.js"></script><script src="etc.js"></script><script src="qr.js"></script><script src="onedrive.js"></script><script src="cloud.js"></script><script>
 const $ = s => document.querySelector(s), n = Calc.n;
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => "&#" + c.charCodeAt(0) + ";");
@@ -86,7 +87,13 @@ async function api(path, body) {
 async function load() { D = await api("/api/all"); draw(); }
 const who = id => D.customers.find(c => c.id === id) || { name: "(chưa có tên)" };
 const byStart = (a, b) => (b.start || "9") < (a.start || "9") ? -1 : 1;
-let tt; function toast(msg, act, fn) { const t = $("#toast"); t.textContent = msg; if (act) { const b = document.createElement("button"); b.textContent = act; b.onclick = () => { t.style.display = "none"; fn(); }; t.append(b); } t.style.display = "flex"; clearTimeout(tt); tt = setTimeout(() => t.style.display = "none", act || msg.length > 60 ? 8000 : 3000); }
+let tt; function toast(msg, act, fn) { const t = $("#toast"); t.textContent = msg; if (act) { const b = document.createElement("button"); b.textContent = act; b.onclick = () => { t.style.display = "none"; fn(); }; t.append(b); } t.style.display = "flex"; if (t.showPopover) { try { t.hidePopover(); } catch {} t.showPopover(); } clearTimeout(tt); tt = setTimeout(() => t.style.display = "none", act || msg.length > 60 ? 8000 : 3000); }
+// Miotan's own question box. The browser's can be blocked by the phone, and then answers "no" without showing anything.
+const ask = (msg, yes = "OK", bad) => new Promise(ok => {
+  const d = document.createElement("dialog"); let r = false; d.className = "sure"; d.setAttribute("role", "alertdialog"); d.setAttribute("aria-label", msg.split("\n")[0]);
+  d.innerHTML = `<p>${esc(msg)}</p><div><button type="button" class="btn" data-no autofocus>Huỷ</button><button type="button" class="btn ${bad ? "d" : "p"}" data-yes>${esc(yes)}</button></div>`;
+  d.querySelector("[data-no]").onclick = () => d.close(); d.querySelector("[data-yes]").onclick = () => { r = true; d.close(); }; d.onclose = () => { d.remove(); ok(r); }; document.body.append(d); d.showModal();
+});
 // Only the fields that changed since the form was opened are sent, so two devices can edit the same trip without erasing each other's work.
 let last = ""; const eq = (a, b) => String(a ?? "") === String(b ?? "");
 const opened = () => { const f = $("#dlg").open && $("#dlg form"); return f && f.snap || D; };
@@ -100,11 +107,11 @@ const save = async (table, row, person) => {
   if (old && !Object.keys(base).length && !person) return done(old);
   try { return done(await api("/api/save", { table, row, person, base })); }
   catch (e) { if (!e.clash) throw e;
-    if (!confirm("Máy khác vừa sửa cùng chỗ này:\n\n" + e.clash.map(c => `${NAMES[c.k] || c.k}: máy kia ghi ${say1(c.k, c.theirs)}, bạn ghi ${say1(c.k, c.mine)}`).join("\n") + "\n\nBấm OK để dùng số của bạn. Bấm Huỷ để giữ số của máy kia.")) throw Error("Chưa lưu. Đóng mẫu này rồi mở lại để xem số mới nhất");
+    if (!await ask("Máy khác vừa sửa cùng chỗ này:\n\n" + e.clash.map(c => `${NAMES[c.k] || c.k}: máy kia ghi ${say1(c.k, c.theirs)}, bạn ghi ${say1(c.k, c.mine)}`).join("\n") + "\n\nBấm OK để dùng số của bạn. Bấm Huỷ để giữ số của máy kia.")) throw Error("Chưa lưu. Đóng mẫu này rồi mở lại để xem số mới nhất");
     return done(await api("/api/save", { table, row, person })); }
 };
 // Shows what looks wrong. True = go on saving.
-const passed = (...r) => { const bad = r.flatMap(x => x.bad), ask = r.flatMap(x => x.ask); if (bad.length) { toast(bad.join(". ")); return false; } return !ask.length || confirm("Kiểm tra lại:\n\n" + ask.map(x => "• " + x).join("\n") + "\n\nVẫn lưu?"); };
+const passed = async (...r) => { const bad = r.flatMap(x => x.bad), ask = r.flatMap(x => x.ask); if (bad.length) { toast(bad.join(". ")); return false; } return !ask.length || await ask("Kiểm tra lại:\n\n" + ask.map(x => "• " + x).join("\n") + "\n\nVẫn lưu?"); };
 const clashes = (o, t) => ({ bad: [], ask: LIVE(o) && ["start", "end", "start_time", "end_time", "status"].some(k => !eq(o[k], t[k])) ? Calc.overlaps({ ...o, id: t.id }, D.trips).map(x => `Trùng lịch với ${who(x.customer_id).name}: ${dm(x.start)} → ${dm(x.end)}`) : [] });
 // After deleting, show the list the thing was in, never the page of something that is gone. Undo brings it back and reopens it.
 // Always asks first, saying exactly what will go.
@@ -114,10 +121,18 @@ const sureDelete = (table, id, what) => {
   else if (table === "customers") l = [x.name, x.phone];
   else if (table === "ledger") l = [`${x.category}: ${vnd(x.amount)}`, x.date ? "Ngày " + dm(x.date) : "", x.note, `Quỹ sẽ ${x.amount > 0 ? "giảm" : "tăng"} ${vnd(Math.abs(x.amount))}.`];
   else l = [x.file || x.name, "Chuyến " + on(D.trips.find(t => t.id === x.trip_id))];
-  return confirm(`Bạn chắc chắn muốn xoá ${what}?\n\n${l.filter(Boolean).join("\n")}`);
+  return ask(`Bạn chắc chắn muốn xoá ${what}?\n\n${l.filter(Boolean).join("\n")}`, "Xoá", true);
 };
+// Files someone deleted in OneDrive itself: checked when a trip is opened, marked, and only taken off the list when the user says so.
+const isGone = m => !!CLOUD && CLOUD.gone.has(m.id);
+const goneBox = ms => { const g = ms.filter(isGone); return g.length ? `<div class="warn">${g.length} file không còn trong thư mục Miotan trên OneDrive.<div class="links"><button class="btn" data-tidy="${g.map(m => m.id).join()}">Bỏ khỏi danh sách</button></div></div>` : ""; };
+const probe = async force => { const id = view.startsWith("trip/") && +view.slice(5); if (!CLOUD || !id) return; if (await CLOUD.check(id, force) && view === "trip/" + id) { const y = scrollY; draw(); scrollTo(0, y); } };
+async function tidy(ids) {
+  if (!await ask(`Bỏ ${ids.length} file khỏi danh sách?\n\nCác file này không còn trong thư mục Miotan trên OneDrive. Nếu bạn lỡ xoá, hãy lấy lại từ Thùng rác của OneDrive trước.`, "Bỏ", true)) return; toast("Đang kiểm tra lại…");
+  try { const n = await CLOUD.tidy(ids), y = scrollY; await load(); scrollTo(0, y); toast(n ? `✓ Đã bỏ ${n} file khỏi danh sách` : "Các file này vẫn còn trong OneDrive"); } catch (x) { toast("Lỗi: " + x.message); }
+}
 async function remove(table, id, what) {
-  if (!sureDelete(table, id, what)) return; if ($("#view").open) $("#view").close();
+  if (!await sureDelete(table, id, what)) return; if ($("#view").open) $("#view").close(); toast("Đang xoá…");
   const d = $("#dlg"), t = table === "trips" && D.trips.find(x => x.id === id), here = t && view === "trip/" + id, y = scrollY; d.inert = true;
   try {
     const r = await api("/api/delete", { table, id }); d.close();
@@ -244,7 +259,7 @@ const V = {
 };
 function draw() {
   if (view.startsWith("trip/") && D.trips.length && !D.trips.some(t => t.id === +view.slice(5))) { leave(); toast("Chuyến này đã xoá, đây là danh sách chuyến"); }      // deleted here or on another device, or an old link
-  document.querySelectorAll("nav button").forEach(b => b.classList.toggle("on", b.dataset.v === view.split("/")[0] || (b.dataset.v === "trips" && view.startsWith("trip/")))); const [v, id] = view.split("/"); document.body.classList.toggle("one", v === "trip"); const src = v === "trip" ? (D.trips.find(t => t.id === +id) || {}).source : ""; document.body.classList.toggle("mio", src === "mioto"); document.body.classList.toggle("dir", !!src && src !== "mioto"); $("#main").innerHTML = (V[v] || V.home)(id); if (v === "trip") { const t = D.trips.find(t => t.id === +id); if (t) wireActions($("#main"), t); } }
+  document.querySelectorAll("nav button").forEach(b => b.classList.toggle("on", b.dataset.v === view.split("/")[0] || (b.dataset.v === "trips" && view.startsWith("trip/")))); const [v, id] = view.split("/"); document.body.classList.toggle("one", v === "trip"); const src = v === "trip" ? (D.trips.find(t => t.id === +id) || {}).source : ""; document.body.classList.toggle("mio", src === "mioto"); document.body.classList.toggle("dir", !!src && src !== "mioto"); $("#main").innerHTML = (V[v] || V.home)(id); if (v === "trip") { const t = D.trips.find(t => t.id === +id); if (t) { wireActions($("#main"), t); probe(); } } }
 let day = today();
 function tick() {
   const s = vnNow(), d = s.slice(0, 10); $("#clock").innerHTML = `<span>${wd(d)}, ${dm(d).slice(0, 5)}</span><b>${s.slice(11, 16)}</b><span>UTC+7</span>`;
@@ -264,16 +279,17 @@ const LIVE = t => t.status !== "xong" && t.status !== "huy", depL = (src, st) =>
 const money = (k, l, v) => `<label>${l}<input name="${k}" data-money inputmode="numeric" value="${v == null ? "" : dots(v)}"></label>`;
 const text = (k, l, v, x = "") => `<label class="${x.includes("wide") ? "w" : ""}">${l}<input name="${k}" value="${esc(v)}" ${x.replace("wide", "")}></label>`;
 const pick = (k, l, a, v) => `<label>${l}<select name="${k}">${opts(a, v)}</select></label>`;
-const mayClose = () => { const f = $("#dlg").open && $("#dlg form"); return !f || !f.dirty || !f.querySelector("footer") || (CLOUD && CLOUD.viewOnly()) || confirm("Bạn chưa lưu. Bỏ những gì vừa nhập?"); };
+const unsaved = () => { const f = $("#dlg").open && $("#dlg form"); return !!f && f.dirty && !!f.querySelector("footer") && !(CLOUD && CLOUD.viewOnly()); };
+const mayClose = async () => !unsaved() || ask("Bạn chưa lưu. Bỏ những gì vừa nhập?", "Bỏ", true);
 addEventListener("beforeunload", e => { const f = $("#dlg").open && $("#dlg form"); if (f && f.dirty && f.querySelector("footer")) e.preventDefault(); });
 function form(title, body, foot, onsave) {
   const d = $("#dlg"); d.innerHTML = `<form method="dialog"><header><h1>${esc(title)}</h1><button type="button" class="btn" data-x>Đóng</button></header>${body}<footer>${foot || ""}<button class="btn p">Lưu</button></footer></form>`;
-  const f = d.querySelector("form"); f.snap = D; f.dirty = false; f.addEventListener("input", e => { if (e.target.name !== "src") f.dirty = true; }); d.querySelector("[data-x]").onclick = () => { if (mayClose()) d.close(); };
+  const f = d.querySelector("form"); f.snap = D; f.dirty = false; f.addEventListener("input", e => { if (e.target.name !== "src") f.dirty = true; }); d.querySelector("[data-x]").onclick = async () => { if (await mayClose()) d.close(); };
   f.addEventListener("invalid", e => { const x = e.target.closest("details"); if (x) x.open = true; }, true);
   f.addEventListener("input", e => { if (e.target.dataset.money != null) { const v = e.target.value.replace(/\D/g, ""); e.target.value = v ? dots(+v) : ""; } });
   f.onsubmit = async e => { e.preventDefault(); if (f.classList.contains("busy")) return; const b = f.querySelector(".btn.p"), was = b.textContent, body = [...f.children].filter(x => x.tagName !== "FOOTER"), hold = on => { f.classList.toggle("busy", on); f.querySelectorAll("footer .btn").forEach(x => x.disabled = on); body.forEach(x => x.inert = on); b.classList.toggle("wait", on); b.textContent = on ? "Đang lưu…" : was; };
     last = ""; const o = read(f); hold(true); try { const r = await onsave(o); if (r !== false) { d.close(); await load(); toast("✓ Đã lưu"); if (typeof r === "function") r(); else if (last) { const e = $("#main " + last); if (e) e.classList.add("new"); } } } catch (x) { toast("Lỗi: " + x.message); } hold(false); };
-  d.oncancel = e => { if (e.target === d && (f.classList.contains("busy") || !mayClose())) e.preventDefault(); };
+  d.oncancel = async e => { if (e.target !== d) return; if (f.classList.contains("busy")) return e.preventDefault(); if (unsaved()) { e.preventDefault(); if (await mayClose()) d.close(); } };
   if (CLOUD && CLOUD.viewOnly()) f.querySelectorAll("input,select,textarea").forEach(e => e.disabled = true);
   if (!d.open) d.showModal(); d.scrollTop = 0; return f;
 }
@@ -298,7 +314,7 @@ function tripForm(t, x = {}) {
     if (b) { toast(b); return false; }
     const p = {}; for (const [k] of PERSON) { p[k] = o["c_" + k]; delete o["c_" + k]; } p.zalo = o.c_zalo; delete o.c_zalo;
     const dup = !o.customer_id && p.id_no && D.customers.find(c => c.id_no === p.id_no); if (dup) { toast(`Số CCCD này đã có: ${dup.name}. Hãy chọn khách đó ở ô Khách.`); return false; }
-    if (!passed(Calc.checkTrip(o, isNew ? {} : f.snap.trips.find(y => y.id === t.id) || {}, D.trips), o.customer_id ? { bad: [], ask: [] } : Calc.checkPerson(p, {}, D.customers, today()), clashes(o, isNew ? {} : t))) return false;
+    if (!await passed(Calc.checkTrip(o, isNew ? {} : f.snap.trips.find(y => y.id === t.id) || {}, D.trips), o.customer_id ? { bad: [], ask: [] } : Calc.checkPerson(p, {}, D.customers, today()), clashes(o, isNew ? {} : t))) return false;
     const person = !o.customer_id ? p : x.fill && +o.customer_id === x.fill.id ? x.fill : undefined;
     if (o.source === "mioto" && o.status === "moi") o.status = "coc";
     if (o.status === "moi" || (was === "moi" && o.status === "huy")) o.deposit_date = null; if (was === "moi" && o.status === "huy") o.deposit = null;
@@ -323,14 +339,14 @@ function tripForm(t, x = {}) {
   };
   f.addEventListener("input", upd); upd();
   const on = (s, fn) => { const b = f.querySelector(s); if (b) b.onclick = fn; };
-  on("[data-del]", () => remove("trips", t.id, "chuyến")); on("[data-open]", () => api("/api/open", { id: t.id }).catch(x => toast(x.message))); on("[data-who]", () => mayClose() && personForm(who(t.customer_id))); if (x.photos) f.dirty = true;
+  on("[data-del]", () => remove("trips", t.id, "chuyến")); on("[data-open]", () => api("/api/open", { id: t.id }).catch(x => toast(x.message))); on("[data-who]", async () => await mayClose() && personForm(who(t.customer_id))); if (x.photos) f.dirty = true;
 }
 function personForm(c) {
   const ts = D.trips.filter(t => t.customer_id === c.id && c.id).sort(byStart), S = k => ts.reduce((s, t) => s + k(t), 0);
   const f = form(c.id ? c.name : "Khách mới", `${c.id ? `<div class="stats">${stat("Số chuyến", ts.length)}${stat("Khách đã trả", vnd(S(Calc.paid)))}${stat("Doanh thu", vnd(S(Calc.revenue)))}</div><h2>Các chuyến</h2>${list(ts.map(tripRow), "Chưa có chuyến")}<h2>Thông tin</h2>` : ""}
   <div class="g">${text("name", "Họ tên", c.name, "required")}${text("phone", "SĐT", c.phone, 'inputmode="tel"')}${text("zalo", "Zalo nickname", c.zalo)}${text("id_no", "Số CCCD", c.id_no, 'inputmode="numeric"')}${text("id_date", "Ngày cấp CCCD", c.id_date, 'placeholder="dd/mm/yyyy"')}${text("dob", "Ngày sinh", c.dob, 'placeholder="dd/mm/yyyy"')}${text("lic_no", "Số GPLX", c.lic_no, 'inputmode="numeric"')}${text("lic_date", "Ngày cấp GPLX", c.lic_date, 'placeholder="dd/mm/yyyy"')}${text("lic_class", "Hạng", c.lic_class)}${text("address", "Địa chỉ thường trú", c.address, "wide")}${text("contact", "Địa chỉ liên lạc", c.contact, "wide")}${text("note", "Ghi chú", c.note, "wide")}</div>`,
   c.id && !ts.length ? '<button type="button" class="btn d" data-del>Xoá</button>' : "", async o => {
-    const dup = o.id_no && D.customers.find(x => x.id !== c.id && x.id_no === o.id_no); if (dup) { toast("Số CCCD này đã có: " + dup.name); return false; } if (!passed(Calc.checkPerson(o, c, D.customers, today()))) return false; await save("customers", { ...o, id: c.id }); });
+    const dup = o.id_no && D.customers.find(x => x.id !== c.id && x.id_no === o.id_no); if (dup) { toast("Số CCCD này đã có: " + dup.name); return false; } if (!await passed(Calc.checkPerson(o, c, D.customers, today()))) return false; await save("customers", { ...o, id: c.id }); });
   const b = f.querySelector("[data-del]"); if (b) b.onclick = () => remove("customers", c.id, "khách");
 }
 function ledForm(l, sign) {
@@ -352,7 +368,7 @@ async function restoreForm() {
   try { const a = await CLOUD.backups(); box.innerHTML = list(a.map(b => `<button type="button" class="row" data-b="${esc(b.name)}"><span class="c">↺</span><span>${esc(b.label)}</span><span></span></button>`), "Chưa có bản sao lưu nào"); }
   catch (x) { box.innerHTML = `<div class="warn">${esc(x.message)}</div>`; }
   box.onclick = async e => { const b = e.target.closest("[data-b]"); if (!b || f.classList.contains("busy")) return; f.classList.add("busy"); try {
-    const d = await wait(CLOUD.peek(b.dataset.b)); if (!confirm(`Khôi phục về «${b.innerText.replace(/↺/g, "").trim()}»?\n\nBản đó: ${sum(d)}\nHiện tại: ${sum(D)}\n\nMọi thay đổi sau đó sẽ mất. Dữ liệu hiện tại được sao lưu trước, nên bạn có thể quay lại.`)) return;
+    const d = await wait(CLOUD.peek(b.dataset.b)); if (!await ask(`Khôi phục về «${b.innerText.replace(/↺/g, "").trim()}»?\n\nBản đó: ${sum(d)}\nHiện tại: ${sum(D)}\n\nMọi thay đổi sau đó sẽ mất. Dữ liệu hiện tại được sao lưu trước, nên bạn có thể quay lại.`)) return;
     await wait(CLOUD.restore(b.dataset.b)); $("#dlg").close(); await load(); toast("✓ Đã khôi phục. Muốn quay lại, mở Khôi phục và chọn bản «Trước khi khôi phục»"); } catch (x) { toast("Lỗi: " + x.message); } finally { f.classList.remove("busy"); } };
 }
 // ---- papers: contract, calendar, message (same code as Photo to Text)
@@ -367,12 +383,12 @@ function wireActions(f, t) {
       if (CLOUD) await CLOUD.act(a, t);
       else if (a === "open-media") await api(url, { id: t.id });
       else if (a === "contract") {
-        const { blank } = await api(url, { id: t.id, check: true }); if (blank.length && !confirm(`Còn trống: ${blank.join(", ")}.\n\nVẫn tạo file?`)) return;
+        const { blank } = await api(url, { id: t.id, check: true }); if (blank.length && !await ask(`Còn trống: ${blank.join(", ")}.\n\nVẫn tạo file?`)) return;
         const r = await api(url, { id: t.id }), bin = Uint8Array.from(atob(r.data), c => c.charCodeAt(0)), l = document.createElement("a");
         l.href = URL.createObjectURL(new Blob([bin])); l.download = r.file; l.click(); setTimeout(() => URL.revokeObjectURL(l.href), 9000); toast(`✓ ${r.file} đã lưu vào chuyến và thư mục Downloads${r.note ? " (" + r.note + ")" : ""}`); await load();
       } else {
         const cal = a === "calendar", at = cal ? t.cal_at : t.msg_at, p = await api(url, { id: t.id, preview: true });
-        if (!confirm(`${at ? `⚠︎ Đã ${cal ? "thêm vào Lịch" : "gửi"} lúc ${at}. Làm lại sẽ bị trùng.\n\n` : ""}${cal ? `Thêm vào lịch «${p.to}»?` : `Gửi tin nhắn này tới ${p.to}?`}\n\n${p.text}`)) return;
+        if (!await ask(`${at ? `⚠︎ Đã ${cal ? "thêm vào Lịch" : "gửi"} lúc ${at}. Làm lại sẽ bị trùng.\n\n` : ""}${cal ? `Thêm vào lịch «${p.to}»?` : `Gửi tin nhắn này tới ${p.to}?`}\n\n${p.text}`)) return;
         await api(url, { id: t.id }); await load(); toast(cal ? "✓ Đã thêm vào Lịch" : "✓ Đã gửi, kiểm tra trong Tin nhắn");
       }
     } catch (x) { toast("Lỗi: " + x.message); } finally { b.disabled = false; b.classList.remove("wait"); }
@@ -385,7 +401,7 @@ const upRow = u => `<div class="up" id="up${u.id}"><span>${esc(u.file.name)}</sp
 const src = (m, big) => CLOUD ? CLOUD.src(m, big) : `src="/${big ? "media" : "thumb"}/${m.id}"`;
 const DOC = /\.(pdf|docx?)$/i, docTag = f => /pdf$/i.test(f) ? "PDF" : "Word";
 const gallery = (t, k, title) => { const ms = D.media.filter(m => m.trip_id === t.id && m.kind === k), us = UP.filter(u => u.trip === t.id && u.kind === k), [add, acc] = { giayto: ["Ảnh", "image/*"], hopdong: ["PDF, Word, ảnh", ".pdf,.doc,.docx,image/*"] }[k] || ["Ảnh, video", "image/*,video/*"];
-  return `<section class="sec"><h2>${title}${ms.length ? ` (${ms.length})` : ""}<label class="btn pick">＋ ${add}<input type="file" data-up="${k}" data-t="${t.id}" accept="${acc}" multiple aria-label="Thêm vào ${title}"></label></h2>${ms.length ? `<div class="grid">${ms.map(m => `<button data-media="${m.id}" class="${VID.test(m.file) ? "v" : ""}" aria-label="${esc(m.name)}"><img ${src(m)} alt="" loading="lazy">${DOC.test(m.file) ? `<span class="tag">${docTag(m.file)}</span>` : ""}</button>`).join("")}</div>` : us.length ? "" : '<span class="mut">Chưa có</span>'}${us.map(upRow).join("")}</section>`; };
+  return `<section class="sec"><h2>${title}${ms.length ? ` (${ms.length})` : ""}<label class="btn pick">＋ ${add}<input type="file" data-up="${k}" data-t="${t.id}" accept="${acc}" multiple aria-label="Thêm vào ${title}"></label></h2>${goneBox(ms)}${ms.length ? `<div class="grid">${ms.map(m => `<button data-media="${m.id}" class="${VID.test(m.file) ? "v" : ""}${isGone(m) ? " lost" : ""}" aria-label="${esc(m.name)}"><img ${src(m)} alt="" loading="lazy">${DOC.test(m.file) ? `<span class="tag">${docTag(m.file)}</span>` : ""}${isGone(m) ? "<em>Không còn trong OneDrive</em>" : ""}</button>`).join("")}</div>` : us.length ? "" : '<span class="mut">Chưa có</span>'}${us.map(upRow).join("")}</section>`; };
 const sendFile = (trip, kind, file, onp) => CLOUD ? CLOUD.send(trip, kind, file, onp) : new Promise((ok, no) => { const x = new XMLHttpRequest(); x.open("POST", `/api/media?trip=${trip}&kind=${kind}&name=${encodeURIComponent(file.name)}`); x.setRequestHeader("X-Miotan", "1"); x.upload.onprogress = e => onp && e.lengthComputable && onp(e.loaded / e.total);
   x.onload = () => { let j = {}; try { j = JSON.parse(x.responseText); } catch {} x.status === 200 ? ok(j) : no(Error(j.error || "Lỗi " + x.status)); }; x.onerror = () => no(Error("Mất kết nối")); x.send(file); });
 async function pump() {
@@ -417,7 +433,7 @@ function docForm(t, ps = [], p = {}, warn = []) {
   const now = who(t.customer_id), old = D.customers.find(c => (p.id_no && c.id_no === p.id_no) || (p.lic_no && c.lic_no === p.lic_no)), c = old || now, moved = old && old.id !== t.customer_id;
   const diff = PERSON.filter(([k]) => p[k] && c[k] && p[k] !== c[k]); if (diff.length) warn.push(`Ảnh khác với hồ sơ đang lưu (${old ? "giữ theo hồ sơ" : "đã điền theo ảnh"}): ` + diff.map(([k, l]) => `${l} trong ảnh ${p[k]}, hồ sơ ${c[k]}`).join("; "));
   const f = form("Giấy tờ khách", `${warn.map(w => `<div class="warn">${esc(w)}</div>`).join("")}${ps.length ? `<div class="note">${moved ? `Đây là khách cũ: <b>${esc(old.name)}</b>. Chuyến này sẽ chuyển sang hồ sơ đó. ` : ""}Đã điền từ ảnh. Kiểm tra lại rồi bấm Lưu. Ảnh được lưu cùng chuyến.</div>` : `<div class="links" style="margin-bottom:12px"><label class="btn pick">Đọc từ ảnh CCCD, GPLX<input type="file" id="df" accept="image/*" multiple aria-label="Đọc từ ảnh CCCD, GPLX"></label></div>`}<div class="g">${PERSON.map(([k, l, a]) => text(k, l, old ? c[k] || p[k] : p[k] || c[k], a)).join("")}</div>`, "", async o => {
-    if (!o.name) { toast("Cần có họ tên"); return false; } const dup = o.id_no && D.customers.find(x => x.id !== c.id && x.id_no === o.id_no); if (dup) { toast("Số CCCD này đã có: " + dup.name); return false; } if (!passed(Calc.checkPerson(o, c, D.customers, today()))) return false;
+    if (!o.name) { toast("Cần có họ tên"); return false; } const dup = o.id_no && D.customers.find(x => x.id !== c.id && x.id_no === o.id_no); if (dup) { toast("Số CCCD này đã có: " + dup.name); return false; } if (!await passed(Calc.checkPerson(o, c, D.customers, today()))) return false;
     await save("customers", { ...o, id: c.id }); if (moved) await save("trips", { id: t.id, customer_id: c.id });
     return () => sendLater(t.id, ps); });
   if (ps.length) f.dirty = true; const i = f.querySelector("#df"); if (i) i.onchange = () => i.files.length && readPhotos([...i.files], t);
@@ -427,11 +443,11 @@ function takeDeposit(t) {
   const ov = Calc.overlaps(t, D.trips), f = form("Nhận cọc", `${t.contract_at ? "" : '<div class="warn">Chưa tạo hợp đồng cho chuyến này trong Miotan.</div>'}${ov.map(x => `<div class="warn">Trùng lịch với ${esc(who(x.customer_id).name)} (${ST[x.status]}): ${dm(x.start)} → ${dm(x.end)}</div>`).join("")}<div class="g">${money("deposit", "Tiền cọc đã nhận", t.deposit)}${text("deposit_date", "Ngày nhận", today(), 'type="date" required')}${text("code", "Mã chuyến", t.code ?? nextCode(), 'inputmode="numeric" pattern="[0-9]*"')}</div><p class="mut" id="dp"></p>`, "", async o => {
     if (!o.deposit) { toast("Cần nhập số tiền cọc"); return false; } if (t.total && o.deposit > t.total) { toast("Tiền cọc lớn hơn thành tiền"); return false; }
     if (o.code && D.trips.some(x => x.id !== t.id && x.code === +o.code)) { toast(`Mã chuyến ${o.code} đã có`); return false; }
-    if (!passed(clashes({ ...t, status: "coc" }, t))) return false;
+    if (!await passed(clashes({ ...t, status: "coc" }, t))) return false;
     await save("trips", { ...o, ...(t.total ? { collect: t.total - o.deposit } : {}), id: t.id, status: "coc" }); });
   f.querySelector("footer .btn.p").textContent = "Xác nhận đã nhận cọc"; const upd = () => { const d = n(read(f).deposit); $("#dp").textContent = t.total ? `Còn thu khi nhận xe: ${vnd(t.total - d + n(t.surcharge) - n(t.discount))}` : ""; }; f.addEventListener("input", upd); upd();
 }
-async function declined(t) { if (!confirm("Khách không thuê nữa? Chuyến sẽ chuyển sang Đã huỷ, không ảnh hưởng quỹ.")) return; try { await save("trips", { id: t.id, status: "huy", deposit: null, deposit_date: null, kept: 0, cancel_date: today() }); await load(); toast("✓ Đã chuyển sang Đã huỷ"); } catch (x) { toast("Lỗi: " + x.message); } }
+async function declined(t) { if (!await ask("Khách không thuê nữa? Chuyến sẽ chuyển sang Đã huỷ, không ảnh hưởng quỹ.")) return; try { await save("trips", { id: t.id, status: "huy", deposit: null, deposit_date: null, kept: 0, cancel_date: today() }); await load(); toast("✓ Đã chuyển sang Đã huỷ"); } catch (x) { toast("Lỗi: " + x.message); } }
 const noMedia = (t, k, l) => D.media.some(m => m.trip_id === t.id && m.kind === k) ? "" : `<div class="warn">Chưa có ảnh hoặc video ${l} chuyến.</div>`;
 function handOver(t) {
   const f = form("Giao xe", `${noMedia(t, "truoc", "trước")}<div class="g">${money("odo_start", "ODO nhận", t.odo_start)}${money("surcharge", "Phụ thu giao sớm/trả muộn", t.surcharge)}${money("paid_start", "Tiền thuê thu lúc này", Calc.pickup(t))}</div><p class="mut" id="hp"></p>
@@ -439,7 +455,7 @@ function handOver(t) {
     const all = Calc.pickup({ ...t, ...o }), got = n(o.paid_start), later = (f.querySelector("[name=later]:checked") || {}).value; 
     if (got > all) { toast(`Số thu lớn hơn tiền thuê ${vnd(all)}. Nếu có thu thêm, nhập vào Phụ thu.`); return false; }
     if (got < all && !later) { toast("Chọn cách thu phần còn lại"); return false; }
-    if (!passed(Calc.checkTrip(o, t, D.trips))) return false;
+    if (!await passed(Calc.checkTrip(o, t, D.trips))) return false;
     await save("trips", { ...o, paid_start: got, ...(got < all && later === "no" ? { discount: n(t.discount) + all - got } : {}), id: t.id, status: "thue" }); });
   f.querySelector("footer .btn.p").textContent = "Xác nhận giao xe"; let typed = false;
   const upd = e => { if (e && e.target.name === "paid_start") typed = true; const o = read(f), all = Calc.pickup({ ...t, ...o }); if (!typed) { f.paid_start.value = dots(all); o.paid_start = all; }
@@ -469,7 +485,7 @@ function bill(t) {
     if (end && Calc.overKm(x) && !over) { toast("Chọn có thu phí vượt giới hạn hay không"); $("#ov").scrollIntoView({ block: "center" }); return false; }
     if (!Calc.overKm(x) || over !== "yes") o.over_fee = null;
     if (Calc.left({ ...x, paid_start: paid }) < 0) { toast("Phụ thu thấp hơn số đã thu khi giao xe"); return false; }
-    if (!passed(Calc.checkTrip(o, t, D.trips))) return false;
+    if (!await passed(Calc.checkTrip(o, t, D.trips))) return false;
     await save("trips", { ...o, paid_start: paid, etc_list: etc.trips.length || etc.missing.length ? JSON.stringify(etc) : null, id: t.id, ...(end ? { status: "xong" } : {}) });
   };
   const upd = e => {
@@ -485,7 +501,7 @@ function bill(t) {
     text = [`Tiền thuê còn lại: ${vnd(left)}`, `ETC: ${vnd(o.etc_fee)}`, ...etc.trips.map(x => `   - ${x.station || "(không rõ trạm)"} (${ETC.when(x.at)}): ${vnd(x.amount)}`), `Tổng km phát sinh: ${km == null ? "…" : sp(km)} km`, `   - ODO nhận: ${o.odo_start ? sp(o.odo_start) : "…"} km`, `   - ODO trả: ${o.odo_end ? sp(o.odo_end) : "…"} km`, `Phí sạc: ${vnd(o.charge)}`, ...(of ? [`Phí vượt giới hạn (${sp(ok)} km): ${vnd(of)}`] : []), `Phí vệ sinh: ${vnd(o.clean_fee)}`, "", `Số tiền cần thanh toán: ${total == null ? "…" : vnd(total)}`].join("\n");
     $("#tx").textContent = text; payload = QR.vietQR(MERCHANT, total || null);
     $("#el").innerHTML = etc.trips.length || etc.missing.length ? `<div class="list">${etc.trips.map((x, i) => `<div class="row"><span></span><span>${esc(x.station || "(không rõ trạm)")}<small class="${x.at && !x.differs ? "" : "bad"}">${x.at ? ETC.when(x.at) : "Không thấy giờ, kiểm tra có trùng không"}${x.differs ? " · hai ảnh ra số tiền khác nhau" : ""}</small></span><span class="m">${vnd(x.amount)} <button type="button" class="btn" data-ex="${i}" aria-label="Bỏ lượt này">✕</button></span></div>`).join("")}${etc.missing.map(a => `<div class="row"><span></span><span>Lượt lúc ${ETC.when(a)}<small class="bad">Không thấy số tiền, chưa cộng</small></span><span></span></div>`).join("")}</div>` : "";
-    f.querySelectorAll("[data-ex]").forEach(b => b.onclick = () => { const x = etc.trips[+b.dataset.ex]; if (!confirm(`Bạn chắc chắn muốn bỏ lượt ETC ${vnd(x.amount)} này?`)) return; etc.trips.splice(+b.dataset.ex, 1); if (!etc.trips.length) f.etc_fee.value = ""; upd(); });
+    f.querySelectorAll("[data-ex]").forEach(b => b.onclick = async () => { const x = etc.trips[+b.dataset.ex]; if (!await ask(`Bạn chắc chắn muốn bỏ lượt ETC ${vnd(x.amount)} này?`)) return; etc.trips.splice(+b.dataset.ex, 1); if (!etc.trips.length) f.etc_fee.value = ""; upd(); });
   };
   f.addEventListener("input", e => { if (e.target.id !== "ef") upd(e); }); upd();
   f.querySelector("#ef").onchange = async e => {
@@ -554,10 +570,10 @@ function fromPhotos(ps, extra, into, src) {
   x.info = info; tripForm(t, x);
 }
 const DO = { newtrip: newTrip, spend: () => ledForm({}, -1), earn: () => ledForm({}, 1), newperson: () => personForm({}), audit, compare, filter: () => { F.open = !F.open; if (!F.open) Object.assign(F, { q: "", st: "", mo: "", a: "", b: "" }); draw(); }, back: () => go("trips"), clear: () => { Object.assign(F, { q: "", st: "", mo: "", a: "", b: "" }); draw(); } };
-document.addEventListener("click", e => {
+document.addEventListener("click", async e => {
   const b = e.target.closest("button"); if (!b) return; const d = b.dataset;
-  if (d.v) go(d.v); else if (d.tab) { F.tab = d.tab; draw(); } else if (d.day) { F.day = d.day; draw(); } else if (d.cm) { F.cm = d.cm; F.day = ""; draw(); } else if (d.calok) { const t = D.trips.find(t => t.id === +d.calok); b.disabled = true; api("/api/calfor", { list: [{ id: t.id, cal_for: t.status === "huy" ? null : Calc.calKey(t) }] }).then(load).then(() => toast("✓ Đã ghi nhận")).catch(x => { b.disabled = false; toast("Lỗi: " + x.message); }); } else if (d.media) viewer(+d.media); else if (d.edit) tripForm(D.trips.find(t => t.id === +d.edit)); else if (d.step) step(D.trips.find(t => t.id === +view.split("/")[1]), d.step);
-  else if (d.retry || d.drop) { const i = UP.findIndex(u => u.id === +(d.retry || d.drop)); if (i < 0) return; if (d.retry) { UP[i].error = ""; UP[i].p = 0; pump(); } else { if (!confirm(`Bạn chắc chắn muốn bỏ file chưa tải lên này?\n\n${UP[i].file.name}`)) return; UP.splice(i, 1); } draw(); } else if (d.do) DO[d.do](); else if (d.trip) { if (!mayClose()) return; $("#dlg").close(); const t = D.trips.find(t => t.id === +d.trip); if (t && F.tab !== "cal") F.tab = LIVE(t) ? "now" : "old"; go("trip/" + d.trip); } else if (d.person) personForm(who(+d.person)); else if (d.led) ledForm(D.ledger.find(l => l.id === +d.led));
+  if (d.v) go(d.v); else if (d.tidy) tidy(d.tidy.split(",").map(Number)); else if (d.tab) { F.tab = d.tab; draw(); } else if (d.day) { F.day = d.day; draw(); } else if (d.cm) { F.cm = d.cm; F.day = ""; draw(); } else if (d.calok) { const t = D.trips.find(t => t.id === +d.calok); b.disabled = true; api("/api/calfor", { list: [{ id: t.id, cal_for: t.status === "huy" ? null : Calc.calKey(t) }] }).then(load).then(() => toast("✓ Đã ghi nhận")).catch(x => { b.disabled = false; toast("Lỗi: " + x.message); }); } else if (d.media) viewer(+d.media); else if (d.edit) tripForm(D.trips.find(t => t.id === +d.edit)); else if (d.step) step(D.trips.find(t => t.id === +view.split("/")[1]), d.step);
+  else if (d.retry || d.drop) { const i = UP.findIndex(u => u.id === +(d.retry || d.drop)); if (i < 0) return; if (d.retry) { UP[i].error = ""; UP[i].p = 0; pump(); } else { if (!await ask(`Bạn chắc chắn muốn bỏ file chưa tải lên này?\n\n${UP[i].file.name}`)) return; UP.splice(i, 1); } draw(); } else if (d.do) DO[d.do](); else if (d.trip) { if (!await mayClose()) return; $("#dlg").close(); const t = D.trips.find(t => t.id === +d.trip); if (t && F.tab !== "cal") F.tab = LIVE(t) ? "now" : "old"; go("trip/" + d.trip); } else if (d.person) personForm(who(+d.person)); else if (d.led) ledForm(D.ledger.find(l => l.id === +d.led));
   else if (d.monthly) ledForm({ category: d.monthly, amount: -MONTHLY.find(m => m[0] === d.monthly)[1], months: today().slice(0, 7) }, -1);
 });
 document.addEventListener("click", e => { const b = e.target.closest("#dlg .row"); if (b) e.preventDefault(); }, true);
