@@ -111,7 +111,15 @@ const save = async (table, row, person) => {
     return done(await api("/api/save", { table, row, person })); }
 };
 // Shows what looks wrong. True = go on saving.
-const passed = async (...r) => { const bad = r.flatMap(x => x.bad), qs = r.flatMap(x => x.ask); if (bad.length) { toast(bad.join(". ")); return false; } return !qs.length || await ask("Kiểm tra lại:\n\n" + qs.map(x => "• " + x).join("\n") + "\n\nVẫn lưu?"); };
+const refuse = r => { const bad = r.flatMap(x => x.bad); if (bad.length) toast(bad.join(". ")); return !!bad.length; }, qlist = r => { const q = r.flatMap(x => x.ask); return q.length ? "Kiểm tra lại:\n" + q.map(x => "• " + x).join("\n") : ""; };
+// Before saving over something: lists every change as old → new and asks once, together with any questions. Something new only gets the questions.
+// step: a form that takes the trip further (deposit, hand-over, return). There, only values that were already filled in and now differ are listed.
+// Answers true (save), false (keep the form open) or "same" (nothing to save).
+const okay = async (table, row, id, checks = [], { step, extra = [] } = {}) => {
+  if (refuse(checks)) return false; const old = id && opened()[table].find(x => x.id === id), say = (k, v) => k === "trip_id" && v ? (t => t ? `${t.code ? t.code + " " : ""}${who(t.customer_id).name}` : v)(D.trips.find(t => t.id === +v)) : k === "month" && v ? mon(v) : table === "loan" && k === "status" ? (v ? "DONE" : "Chưa trả") : /^odo_/.test(k) && v ? dots(+v) + " km" : say1(k, v);
+  const list = old ? Object.keys(row).filter(k => NAMES[k] && k !== "id" && !eq(row[k], old[k]) && !(step && (k === "status" || old[k] == null || old[k] === ""))).map(k => k === "etc_list" ? "• Danh sách ETC: đã thay đổi" : `• ${NAMES[k]}: ${say(k, old[k])} → ${k === "customer_id" && !row[k] ? "khách mới" : say(k, row[k])}`).concat(extra) : [], q = qlist(checks);
+  if (!list.length && !q) return old && !step ? "same" : true;
+  return ask([list.length ? "Các thay đổi:\n" + list.join("\n") : "", q, list.length ? "Lưu các thay đổi này?" : "Vẫn lưu?"].filter(Boolean).join("\n\n"), "Lưu"); };
 const clashes = (o, t) => ({ bad: [], ask: LIVE(o) && ["start", "end", "start_time", "end_time", "status"].some(k => !eq(o[k], t[k])) ? Calc.overlaps({ ...o, id: t.id }, D.trips).map(x => `Trùng lịch với ${who(x.customer_id).name}: ${dm(x.start)} → ${dm(x.end)}`) : [] });
 // After deleting, show the list the thing was in, never the page of something that is gone. Undo brings it back and reopens it.
 // Always asks first, saying exactly what will go.
@@ -294,7 +302,7 @@ function form(title, body, foot, onsave) {
   f.addEventListener("invalid", e => { const x = e.target.closest("details"); if (x) x.open = true; }, true);
   f.addEventListener("input", e => { if (e.target.dataset.money != null) { const v = e.target.value.replace(/\D/g, ""); e.target.value = v ? dots(+v) : ""; } });
   f.onsubmit = async e => { e.preventDefault(); if (f.classList.contains("busy")) return; const b = f.querySelector(".btn.p"), was = b.textContent, body = [...f.children].filter(x => x.tagName !== "FOOTER"), hold = on => { f.classList.toggle("busy", on); f.querySelectorAll("footer .btn").forEach(x => x.disabled = on); body.forEach(x => x.inert = on); b.classList.toggle("wait", on); b.textContent = on ? "Đang lưu…" : was; };
-    last = ""; const o = read(f); hold(true); try { const r = await onsave(o); if (r !== false) { d.close(); await load(); toast("✓ Đã lưu"); if (typeof r === "function") r(); else if (last) { const e = $("#main " + last); if (e) e.classList.add("new"); } } } catch (x) { toast("Lỗi: " + x.message); } hold(false); };
+    last = ""; const o = read(f); hold(true); try { const r = await onsave(o); if (r !== false) { d.close(); await load(); toast(r === "same" ? "Không có gì thay đổi" : "✓ Đã lưu"); if (typeof r === "function") r(); else if (last) { const e = $("#main " + last); if (e) e.classList.add("new"); } } } catch (x) { toast("Lỗi: " + x.message); } hold(false); };
   d.oncancel = async e => { if (e.target !== d) return; if (f.classList.contains("busy")) return e.preventDefault(); if (unsaved()) { e.preventDefault(); if (await mayClose()) d.close(); } };
   if (CLOUD && CLOUD.viewOnly()) f.querySelectorAll("input,select,textarea").forEach(e => e.disabled = true);
   if (!d.open) d.showModal(); d.scrollTop = 0; return f;
@@ -320,11 +328,11 @@ function tripForm(t, x = {}) {
     if (b) { toast(b); return false; }
     const p = {}; for (const [k] of PERSON) { p[k] = o["c_" + k]; delete o["c_" + k]; } p.zalo = o.c_zalo; delete o.c_zalo;
     const dup = !o.customer_id && p.id_no && D.customers.find(c => c.id_no === p.id_no); if (dup) { toast(`Số CCCD này đã có: ${dup.name}. Hãy chọn khách đó ở ô Khách.`); return false; }
-    if (!await passed(Calc.checkTrip(o, isNew ? {} : f.snap.trips.find(y => y.id === t.id) || {}, D.trips), o.customer_id ? { bad: [], ask: [] } : Calc.checkPerson(p, {}, D.customers, today()), clashes(o, isNew ? {} : t))) return false;
     const person = !o.customer_id ? p : x.fill && +o.customer_id === x.fill.id ? x.fill : undefined;
     if (o.source === "mioto" && o.status === "moi") o.status = "coc";
     if (o.status === "moi" || (was === "moi" && o.status === "huy")) o.deposit_date = null; if (was === "moi" && o.status === "huy") o.deposit = null;
     if ((!was || was === "moi") && o.source !== "mioto" && LIVE(o) && o.status !== "moi" && o.deposit && !o.deposit_date) o.deposit_date = today();
+    const yes = await okay("trips", o, t.id, [Calc.checkTrip(o, isNew ? {} : f.snap.trips.find(y => y.id === t.id) || {}, D.trips), o.customer_id ? { bad: [], ask: [] } : Calc.checkPerson(p, {}, D.customers, today()), clashes(o, isNew ? {} : t)], { extra: person && !isNew ? [`• Thêm khách mới: ${p.name}`] : [] }); if (yes !== true) return yes;
     const row = await save("trips", { ...o, id: t.id }, person); t.id = row.id;
     return () => { go("trip/" + row.id); sendLater(row.id, x.photos); };
   });
@@ -353,14 +361,15 @@ function personForm(c) {
   const f = form(c.id ? c.name : "Khách mới", `${c.id ? `<div class="stats">${stat("Số chuyến", ts.length)}${stat("Khách đã trả", vnd(S(Calc.paid)))}${stat("Doanh thu", vnd(S(Calc.revenue)))}</div><h2>Các chuyến</h2>${list(ts.map(tripRow), "Chưa có chuyến")}<h2>Thông tin</h2>` : ""}
   <div class="g">${text("name", "Họ tên", c.name, "required")}${text("phone", "SĐT", c.phone, 'inputmode="tel"')}${text("zalo", "Zalo nickname", c.zalo)}${text("id_no", "Số CCCD", c.id_no, 'inputmode="numeric"')}${text("id_date", "Ngày cấp CCCD", c.id_date, 'placeholder="dd/mm/yyyy"')}${text("dob", "Ngày sinh", c.dob, 'placeholder="dd/mm/yyyy"')}${text("lic_no", "Số GPLX", c.lic_no, 'inputmode="numeric"')}${text("lic_date", "Ngày cấp GPLX", c.lic_date, 'placeholder="dd/mm/yyyy"')}${text("lic_class", "Hạng", c.lic_class)}${text("address", "Địa chỉ thường trú", c.address, "wide")}${text("contact", "Địa chỉ liên lạc", c.contact, "wide")}${text("note", "Ghi chú", c.note, "wide")}</div>`,
   c.id && !ts.length ? '<button type="button" class="btn d" data-del>Xoá</button>' : "", async o => {
-    const dup = o.id_no && D.customers.find(x => x.id !== c.id && x.id_no === o.id_no); if (dup) { toast("Số CCCD này đã có: " + dup.name); return false; } if (!await passed(Calc.checkPerson(o, c, D.customers, today()))) return false; await save("customers", { ...o, id: c.id }); });
+    const dup = o.id_no && D.customers.find(x => x.id !== c.id && x.id_no === o.id_no); if (dup) { toast("Số CCCD này đã có: " + dup.name); return false; } const yes = await okay("customers", o, c.id, [Calc.checkPerson(o, c, D.customers, today())]); if (yes !== true) return yes; await save("customers", { ...o, id: c.id }); });
   const b = f.querySelector("[data-del]"); if (b) b.onclick = () => remove("customers", c.id, "khách");
 }
 function ledForm(l, sign) {
   sign = l.id ? (l.amount < 0 ? -1 : 1) : sign; const ts = [...D.trips].sort(byStart);
   const f = form(l.id ? "Sửa khoản " + (sign < 0 ? "chi" : "thu") : sign < 0 ? "Khoản chi" : "Khoản thu", `<div id="lw"></div><div class="g">${money("amount", "Số tiền", l.amount == null ? null : Math.abs(l.amount))}${pick("category", "Loại", CATS.map(c => [c, c]), l.category || (sign < 0 ? "Phí sạc" : "Khác"))}${text("date", "Ngày", l.date || today(), 'type="date" required')}<label id="lm">Cho tháng<input name="months" value="${esc(l.months)}" placeholder="2026-12"></label>${pick("trip_id", "Thuộc chuyến", [["", "Không"], ...ts.map(t => [t.id, `${t.code ?? "–"} ${who(t.customer_id).name}`])], l.trip_id)}${text("note", "Ghi chú", l.note, "wide")}</div>${CLOUD && sign < 0 ? `<div id="ln" style="margin-top:12px" hidden><div class="ask"><label><input type="checkbox" id="lc"><span><b>Ghi vào Trả nợ mua xe</b><small class="mut" id="lz" style="display:block"></small></span></label></div><div class="g" id="lg" style="margin-top:12px"><label>Trả cho tháng<input type="month" id="lp"></label><label id="lk">Khoản này<select id="lq"><option value="">Cộng thêm vào tháng</option><option value="1">Đã có trong Tiền thuê</option></select></label></div></div>` : ""}`,
-  l.id ? '<button type="button" class="btn d" data-del>Xoá</button>' : "", async o => { if (!o.amount) { toast("Cần nhập số tiền"); return false; } if (!MONTHLY.some(m => m[0] === o.category)) o.months = ""; const p = pay(o); if (!p && !l.loan_id) return void await save("ledger", { ...o, amount: sign * o.amount, id: l.id });
-    if (p && !/^\d{4}-\d\d$/.test(p.month)) { toast("Chọn tháng trả nợ"); return false; } await api("/api/loanpay", { ...changed({ ...o, amount: sign * o.amount }, l), ...p }); });
+  l.id ? '<button type="button" class="btn d" data-del>Xoá</button>' : "", async o => { if (!o.amount) { toast("Cần nhập số tiền"); return false; } if (!MONTHLY.some(m => m[0] === o.category)) o.months = ""; const p = pay(o), to = p ? p.month : "", was = at ? at.month : ""; if (p && !/^\d{4}-\d\d$/.test(p.month)) { toast("Chọn tháng trả nợ"); return false; }
+    const yes = await okay("ledger", { ...o, amount: sign * o.amount }, l.id, [], { extra: to !== was ? [`• Ghi vào Trả nợ mua xe: ${mon(was) || "không"} → ${mon(to) || "không"}`] : [] }); if (yes !== true) return yes;
+    if (!p && !l.loan_id) return void await save("ledger", { ...o, amount: sign * o.amount, id: l.id }); await api("/api/loanpay", { ...changed({ ...o, amount: sign * o.amount }, l), ...p }); });
   // An expense of the loan type can also be written to its month on the loan screen
   const at = l.loan_id && D.loan.find(x => x.id === l.loan_id), lc = f.querySelector("#lc"), lp = f.querySelector("#lp"), lq = f.querySelector("#lq"); let mine = !!at, how = false; if (lc) { lc.checked = !l.id || !!at; lp.value = at ? at.month : ""; lp.oninput = () => mine = true; lq.oninput = () => how = true; }
   const pay = o => lc && lc.checked && o.category === LOANCAT ? { month: lp.value, counted: !lq.closest("label").hidden && lq.value === "1" } : null;
@@ -377,6 +386,7 @@ function loanForm(l) {
   let m0 = l.month || today().slice(0, 7); while (!l.id && D.loan.some(x => x.month === m0)) { const [y, m] = m0.split("-").map(Number); m0 = m < 12 ? `${y}-${String(m + 1).padStart(2, "0")}` : `${y + 1}-01`; }      // a new entry starts at the first month without one
   const isNew = !l.id, f = form(isNew ? "Tháng mới" : "Sửa tháng " + mon(l.month), `<div class="g">${text("month", "Tháng", m0, 'type="month" required')}${pick("status", "Trạng thái", [["DONE", "DONE (đã trả)"], ["", "Chưa trả"]], isNew ? "DONE" : l.status)}${money("own", "Tân góp", l.own)}${money("rent", "Tiền thuê", l.rent)}${text("note", "Ghi chú", l.note, "wide")}</div><div class="ask" id="lf" style="margin-top:12px"><label><input type="checkbox" id="lt"><span><b>Trừ vào Quỹ</b><small class="mut" id="lx" style="display:block"></small></span></label></div><p class="mut" id="lh"></p>`, isNew ? "" : '<button type="button" class="btn d" data-del>Xoá</button>', async o => {
     if (!/^\d{4}-\d\d$/.test(o.month)) { toast("Tháng viết như 2026-12"); return false; } if (!o.own && !o.rent) { toast("Cần nhập Tân góp hoặc Tiền thuê"); return false; }
+    const cut = takes(o), yes = await okay("loan", { month: o.month, own: o.own, rent: o.rent, status: o.status, note: o.note }, l.id, [], { extra: cut !== mine > 0 ? [`• Trừ vào Quỹ: ${mine ? "có" : "không"} → ${cut ? "có" : "không"}`] : [] }); if (yes !== true) return yes;
     await api("/api/loanmonth", { ...changed({ month: o.month, own: o.own, rent: o.rent, status: o.status, note: o.note }, l), fund: takes(o), date: today() }); });
   const box = f.querySelector("#lt"), L = paysOf(l), mine = paidFrom(l), can = o => o.rent > 0 && o.status === "DONE", takes = o => box.checked && can(o); let chosen = !isNew, want = L.length > 0; box.oninput = () => { chosen = true; want = box.checked; };      // before the form's own input handler runs
   const upd = () => { const o = read(f), v = -D.ledger.filter(x => x.category === LOANCAT && x.date.startsWith(o.month) && !x.loan_id).reduce((s, x) => s + x.amount, 0), left = Calc.fund(D.trips, D.ledger).total, diff = n(o.rent) - n(l.rent);
@@ -385,7 +395,7 @@ function loanForm(l) {
     const extra = v > 0 && !mine; $("#lh").textContent = extra ? `Quỹ đã ghi ${vnd(v)} trả nợ trong tháng ${mon(o.month)}.` + (box.checked ? " Bấm Lưu sẽ trừ thêm một lần nữa." : " Chỉ chọn nếu bạn trả thêm.") : ""; $("#lh").className = extra && box.checked ? "warn" : "mut"; };
   f.addEventListener("input", upd); f.addEventListener("change", upd); upd(); const b = f.querySelector("[data-del]"); if (b) b.onclick = () => remove("loan", l.id, "tháng này");
 }
-function loanTotal() { form("Tổng số tiền nợ", `<div class="g">${money("total", "Tổng số tiền", LOAN || null)}</div>`, "", async o => { if (!o.total) { toast("Cần nhập số tiền"); return false; } await api("/api/loan", { total: o.total }); }); }
+function loanTotal() { form("Tổng số tiền nợ", `<div class="g">${money("total", "Tổng số tiền", LOAN || null)}</div>`, "", async o => { if (!o.total) { toast("Cần nhập số tiền"); return false; } if (o.total === LOAN) return "same"; if (LOAN && !await ask(`Các thay đổi:\n• Tổng số tiền nợ: ${vnd(LOAN)} → ${vnd(o.total)}\n\nLưu các thay đổi này?`, "Lưu")) return false; await api("/api/loan", { total: o.total }); }); }
 function audit() {
   const total = Calc.fund(D.trips, D.ledger).total;
   const f = form("Kiểm quỹ", `<p>Miotan đang ghi <b>${vnd(total)}</b>. Nhập số tiền thật bạn đang có:</p><div class="g">${money("real", "Số tiền thật", null)}</div><p id="df" class="mut"></p>`, "", async o => {
@@ -462,7 +472,7 @@ function docForm(t, ps = [], p = {}, warn = []) {
   const now = who(t.customer_id), old = D.customers.find(c => (p.id_no && c.id_no === p.id_no) || (p.lic_no && c.lic_no === p.lic_no)), c = old || now, moved = old && old.id !== t.customer_id;
   const diff = PERSON.filter(([k]) => p[k] && c[k] && p[k] !== c[k]); if (diff.length) warn.push(`Ảnh khác với hồ sơ đang lưu (${old ? "giữ theo hồ sơ" : "đã điền theo ảnh"}): ` + diff.map(([k, l]) => `${l} trong ảnh ${p[k]}, hồ sơ ${c[k]}`).join("; "));
   const f = form("Giấy tờ khách", `${warn.map(w => `<div class="warn">${esc(w)}</div>`).join("")}${ps.length ? `<div class="note">${moved ? `Đây là khách cũ: <b>${esc(old.name)}</b>. Chuyến này sẽ chuyển sang hồ sơ đó. ` : ""}Đã điền từ ảnh. Kiểm tra lại rồi bấm Lưu. Ảnh được lưu cùng chuyến.</div>` : `<div class="links" style="margin-bottom:12px"><label class="btn pick">Đọc từ ảnh CCCD, GPLX<input type="file" id="df" accept="image/*" multiple aria-label="Đọc từ ảnh CCCD, GPLX"></label></div>`}<div class="g">${PERSON.map(([k, l, a]) => text(k, l, old ? c[k] || p[k] : p[k] || c[k], a)).join("")}</div>`, "", async o => {
-    if (!o.name) { toast("Cần có họ tên"); return false; } const dup = o.id_no && D.customers.find(x => x.id !== c.id && x.id_no === o.id_no); if (dup) { toast("Số CCCD này đã có: " + dup.name); return false; } if (!await passed(Calc.checkPerson(o, c, D.customers, today()))) return false;
+    if (!o.name) { toast("Cần có họ tên"); return false; } const dup = o.id_no && D.customers.find(x => x.id !== c.id && x.id_no === o.id_no); if (dup) { toast("Số CCCD này đã có: " + dup.name); return false; } if (!await okay("customers", o, c.id, [Calc.checkPerson(o, c, D.customers, today())], { extra: moved ? [`• Khách của chuyến: ${now.name} → ${c.name}`] : [] })) return false;
     await save("customers", { ...o, id: c.id }); if (moved) await save("trips", { id: t.id, customer_id: c.id });
     return () => sendLater(t.id, ps); });
   if (ps.length) f.dirty = true; const i = f.querySelector("#df"); if (i) i.onchange = () => i.files.length && readPhotos([...i.files], t);
@@ -473,8 +483,8 @@ function takeDeposit(t) {
   const ov = Calc.overlaps(t, D.trips), f = form("Nhận cọc", `${t.contract_at ? "" : '<div class="warn">Chưa tạo hợp đồng cho chuyến này trong Miotan.</div>'}${ov.map(x => `<div class="warn">Trùng lịch với ${esc(who(x.customer_id).name)} (${ST[x.status]}): ${dm(x.start)} → ${dm(x.end)}</div>`).join("")}<div class="g">${money("deposit", "Tiền cọc đã nhận", t.deposit)}${text("deposit_date", "Ngày nhận", today(), 'type="date" required')}${text("code", "Mã chuyến", t.code ?? nextCode(), 'inputmode="numeric" pattern="[0-9]*"')}</div><p class="mut" id="dp"></p>`, "", async o => {
     if (!o.deposit) { toast("Cần nhập số tiền cọc"); return false; } if (t.total && o.deposit > t.total) { toast("Tiền cọc lớn hơn thành tiền"); return false; }
     if (codeUsed(o.code, t.id)) { toast(codeUsed(o.code, t.id)); return false; }
-    if (!await passed(clashes({ ...t, status: "coc" }, t))) return false;
-    await save("trips", { ...o, ...(t.total ? { collect: t.total - o.deposit } : {}), id: t.id, status: "coc" }); });
+    const row = { ...o, ...(t.total ? { collect: t.total - o.deposit } : {}), id: t.id, status: "coc" }; if (!await okay("trips", row, t.id, [clashes({ ...t, status: "coc" }, t)], { step: true })) return false;
+    await save("trips", row); });
   f.querySelector("footer .btn.p").textContent = "Xác nhận đã nhận cọc"; const upd = () => { const d = n(read(f).deposit); $("#dp").textContent = t.total ? `Còn thu khi nhận xe: ${vnd(t.total - d + n(t.surcharge) - n(t.discount))}` : ""; }; f.addEventListener("input", upd); upd();
 }
 async function declined(t) { if (!await ask("Khách không thuê nữa? Chuyến sẽ chuyển sang Đã huỷ, không ảnh hưởng quỹ.")) return; try { await save("trips", { id: t.id, status: "huy", deposit: null, deposit_date: null, kept: 0, cancel_date: today() }); await load(); toast("✓ Đã chuyển sang Đã huỷ"); } catch (x) { toast("Lỗi: " + x.message); } }
@@ -485,8 +495,8 @@ function handOver(t) {
     const all = Calc.pickup({ ...t, ...o }), got = n(o.paid_start), later = (f.querySelector("[name=later]:checked") || {}).value; 
     if (got > all) { toast(`Số thu lớn hơn tiền thuê ${vnd(all)}. Nếu có thu thêm, nhập vào Phụ thu.`); return false; }
     if (got < all && !later) { toast("Chọn cách thu phần còn lại"); return false; }
-    if (!await passed(Calc.checkTrip(o, t, D.trips))) return false;
-    await save("trips", { ...o, paid_start: got, ...(got < all && later === "no" ? { discount: n(t.discount) + all - got } : {}), id: t.id, status: "thue" }); });
+    const row = { ...o, paid_start: got, ...(got < all && later === "no" ? { discount: n(t.discount) + all - got } : {}), id: t.id, status: "thue" }; if (!await okay("trips", row, t.id, [Calc.checkTrip(o, t, D.trips)], { step: true })) return false;
+    await save("trips", row); });
   f.querySelector("footer .btn.p").textContent = "Xác nhận giao xe"; let typed = false;
   const upd = e => { if (e && e.target.name === "paid_start") typed = true; const o = read(f), all = Calc.pickup({ ...t, ...o }); if (!typed) { f.paid_start.value = dots(all); o.paid_start = all; }
     $("#hp").textContent = `Tiền thuê phải thu: ${vnd(all)}`; const rest = all - n(o.paid_start); $("#later").hidden = rest <= 0; $("#lt").textContent = `Còn lại ${vnd(rest)}.`; };
@@ -515,8 +525,8 @@ function bill(t) {
     if (end && Calc.overKm(x) && !over) { toast("Chọn có thu phí vượt giới hạn hay không"); $("#ov").scrollIntoView({ block: "center" }); return false; }
     if (!Calc.overKm(x) || over !== "yes") o.over_fee = null;
     if (Calc.left({ ...x, paid_start: paid }) < 0) { toast("Phụ thu thấp hơn số đã thu khi giao xe"); return false; }
-    if (!await passed(Calc.checkTrip(o, t, D.trips))) return false;
-    await save("trips", { ...o, paid_start: paid, etc_list: etc.trips.length || etc.missing.length ? JSON.stringify(etc) : null, id: t.id, ...(end ? { status: "xong" } : {}) });
+    const row = { ...o, etc_list: etc.trips.length || etc.missing.length ? JSON.stringify(etc) : null, id: t.id, ...(end ? { status: "xong" } : {}) }, yes = await okay("trips", row, t.id, [Calc.checkTrip(o, t, D.trips)], { step: !done }); if (yes !== true) return yes;
+    await save("trips", { ...row, paid_start: paid });
   };
   const upd = e => {
     const nm = e && e.target.name; if (nm === "charge") typedC = !!f.charge.value; if (nm === "over_fee") typedO = !!f.over_fee.value;
