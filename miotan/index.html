@@ -39,14 +39,17 @@ footer{position:sticky;bottom:0;background:var(--bg);display:flex;gap:8px;paddin
 .dir{--acc:#1f5fae;--fill:#1f5fae;--soft:#e3eefb}body.mio{--bg:#eef8f2;--line:#cfe5d8}body.dir{--bg:#edf4fc;--line:#cddcef}
 @media(prefers-color-scheme:dark){.dir{--acc:#7db4ff;--soft:#1a2f4d}body.mio{--bg:#0c1a13;--card:#14251c;--line:#28442f}body.dir{--bg:#0c1624;--card:#142238;--line:#294163}}
 body.mio .sec h2,body.dir .sec h2{color:var(--acc)}.card{overflow:hidden}.card .hd{background:var(--soft)}
+#clock{position:fixed;top:0;right:16px;z-index:6;height:57px;display:flex;align-items:center;gap:8px;color:var(--mut);font-size:14px;font-variant-numeric:tabular-nums;white-space:nowrap}#clock b{color:var(--ink);font-size:17px}@media(min-width:641px){nav{padding-right:230px;min-height:57px}}
+@media(max-width:640px){#clock{position:sticky;right:auto;height:auto;justify-content:flex-end;background:var(--bg);padding:calc(6px + env(safe-area-inset-top)) 14px 6px}main{padding-top:6px}}
 </style></head><body>
 <nav><b>Miotan</b><button data-v="home">Hôm nay</button><button data-v="trips">Chuyến</button><button data-v="people">Khách</button><button data-v="fund">Quỹ</button><button data-v="report">Báo cáo</button></nav>
-<main id="main"></main><dialog id="dlg"></dialog><dialog id="view" aria-label="Xem ảnh"></dialog><div id="toast" role="status"></div>
+<div id="clock" aria-label="Giờ Việt Nam"></div><main id="main"></main><dialog id="dlg"></dialog><dialog id="view" aria-label="Xem ảnh"></dialog><div id="toast" role="status"></div>
 <script src="calc.js"></script><script src="rules.js"></script><script src="files.js"></script><script src="etc.js"></script><script src="qr.js"></script><script src="onedrive.js"></script><script src="cloud.js"></script><script>
 const $ = s => document.querySelector(s), n = Calc.n;
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => "&#" + c.charCodeAt(0) + ";");
 const dots = v => (v < 0 ? "−" : "") + String(Math.abs(Math.round(v))).replace(/\B(?=(\d{3})+$)/g, "."), vnd = v => dots(n(v)) + "đ";
-const local = d => new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10), today = () => local(new Date());
+// Vietnam time (UTC+7) everywhere, whatever time zone the phone or computer is set to: "2026-12-22T15:42:08"
+const vnNow = () => new Date(Date.now() + 7 * 3600000).toISOString().slice(0, 19), today = () => vnNow().slice(0, 10);
 const dm = s => s ? s.split("-").reverse().join("/") : "?", mon = s => s ? s.slice(5, 7) + "/" + s.slice(0, 4) : "";
 const ST = { moi: "Chờ cọc", coc: "Đã cọc", thue: "Đang thuê", xong: "Hoàn thành", huy: "Đã huỷ" };
 let CATS = ["Tiền bãi", "Trả người phụ", "Phí sạc", "Giao xe", "Bảo dưỡng", "Sửa chữa", "Bảo hiểm", "Trả nợ mua xe", "Chi cá nhân", "Điều chỉnh", "Khác"];
@@ -139,6 +142,12 @@ const V = {
   }
 };
 function draw() { document.querySelectorAll("nav button").forEach(b => b.classList.toggle("on", b.dataset.v === view.split("/")[0] || (b.dataset.v === "trips" && view.startsWith("trip/")))); const [v, id] = view.split("/"); document.body.classList.toggle("one", v === "trip"); const src = v === "trip" ? (D.trips.find(t => t.id === +id) || {}).source : ""; document.body.classList.toggle("mio", src === "mioto"); document.body.classList.toggle("dir", !!src && src !== "mioto"); $("#main").innerHTML = (V[v] || V.home)(id); if (v === "trip") { const t = D.trips.find(t => t.id === +id); if (t) wireActions($("#main"), t); } }
+let day = today();
+function tick() {
+  const s = vnNow(), d = s.slice(0, 10); $("#clock").innerHTML = `<span>${wd(d)}, ${dm(d).slice(0, 5)}</span><b>${s.slice(11, 16)}</b><span>UTC+7</span>`;
+  if (d !== day && D.trips.length && !document.querySelector("dialog[open]") && !/^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement.tagName)) { day = d; draw(); }        // a new day: refresh dates and warnings
+}
+tick(); setInterval(tick, 1000); document.addEventListener("visibilitychange", tick);
 const go = v => { view = v; if (location.hash.slice(1) !== v) location.hash = v; draw(); scrollTo(0, 0); };
 
 // ---- forms

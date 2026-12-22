@@ -10,7 +10,7 @@ var Cloud = (function () {
   for (const t in COLS) COLS[t] = COLS[t].split(" ");
   const INTS = new Set("customer_id code days total deposit collect wallet surcharge discount odo_start odo_end charge kept amount trip_id unit_price size paid_start etc_fee clean_fee over_fee".split(" "));
   let data = null, tag = "", etag = "", chain = Promise.resolve(), read = "";
-  const p2 = v => String(v).padStart(2, "0"), stamp = (d = new Date()) => `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}T${p2(d.getHours())}:${p2(d.getMinutes())}:${p2(d.getSeconds())}`;
+  const p2 = v => String(v).padStart(2, "0"), stamp = () => vnNow();
   const hm = () => { const s = stamp(); return `${s.slice(11, 16)} ${s.slice(8, 10)}/${s.slice(5, 7)}`; };
   const row = (d, t, id) => d[t].find(r => r.id === +id);
   const live = () => Object.fromEntries(Object.keys(COLS).map(t => [t, data[t].filter(r => !r.deleted).map(r => ({ ...r }))]));
