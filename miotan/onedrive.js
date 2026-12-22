@@ -51,6 +51,8 @@ var OneDrive = (function () {
   const patch = (id, body) => call(ITEM + id, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
   async function folder(name) { try { return await call(ROOT + "/children", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name, folder: {}, "@microsoft.graph.conflictBehavior": "fail" }) }); } catch (e) { if (e.status === 409) return info(name); throw e; } }
   const bytes = async path => { const r = await fetch((await info(path))["@microsoft.graph.downloadUrl"], { cache: "no-store" }); if (!r.ok) throw Error("Không đọc được file"); return r.arrayBuffer(); };
+  // Word → PDF, made by Microsoft's own converter so it looks as it does in Word (iPhone's converter loses the layout)
+  const pdf = async id => { const r = await fetch(ITEM + id + "/content?format=pdf", { headers: { Authorization: "Bearer " + await access() } }); if (!r.ok) throw Object.assign(Error("OneDrive chưa tạo được PDF"), { status: r.status }); const b = await r.blob(); if (await b.slice(0, 5).text() !== "%PDF-") throw Error("OneDrive chưa tạo được PDF"); return b; };
   const info = path => call(at(path));
   // The file itself comes from a short-lived address that takes no sign-in header.
   async function read(path) { const r = await fetch((await info(path))["@microsoft.graph.downloadUrl"], { cache: "no-store" }); if (!r.ok) throw Error("Không đọc được file"); return r.json(); }
@@ -73,5 +75,5 @@ var OneDrive = (function () {
     }
   }
   const signOut = () => localStorage.removeItem(KEY);
-  return { putFile, signIn, start, age, signOut, item, patch, folder, bytes, write, read, info, list, remove, upload, SignIn };
+  return { pdf, putFile, signIn, start, age, signOut, item, patch, folder, bytes, write, read, info, list, remove, upload, SignIn };
 })();

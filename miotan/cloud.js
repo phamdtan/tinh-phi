@@ -16,14 +16,26 @@ var Cloud = (function () {
   const live = () => Object.fromEntries(Object.keys(COLS).map(t => [t, data[t].filter(r => !r.deleted).map(r => ({ ...r }))]));
 
   // ---- the data file
+  // A copy of the last data stays on this device, only for looking things up without internet. Signing out deletes it.
+  let off = false; const COPY = new URL("__copy", location.origin + location.pathname.replace(/[^/]*$/, "")).href, OFF = "Đang ngoại tuyến, chỉ xem được";
+  const keep = () => caches.open("miotan-data").then(c => c.put(COPY, new Response(JSON.stringify({ at: hm(), d: data })))).catch(() => {});
+  const kept = async () => { try { const r = await (await caches.open("miotan-data")).match(COPY); return r ? await r.json() : null; } catch { return null; } };
+  const reach = async () => navigator.onLine && fetch("https://login.microsoftonline.com/favicon.ico?" + Date.now(), { mode: "no-cors", cache: "no-store", signal: AbortSignal.timeout(5000) }).then(() => true, () => false);
+  const ro = () => role === "view" || off;
+  async function goOff() {
+    const k = await kept(); if (!k) return false; data = k.d; read = k.at; named(data); off = true; document.documentElement.classList.add("off"); page(""); await gate(); nav(true);
+    if (!$("#off")) $("#main").insertAdjacentHTML("beforebegin", `<div id="off" class="warn" role="status"><span>Không có mạng. Chỉ xem, dữ liệu lúc ${esc(read)}.</span><button class="btn" data-cloud="on">Thử lại</button></div>`); await load(); return true;
+  }
+  const named = d => { if (d.settings) { CATS = d.settings.cats; MONTHLY = d.settings.monthly; HELPER = d.settings.helper; } };
+  addEventListener("online", async () => { if (off && await reach()) location.reload(); });
   async function pull() {
     const it = await OneDrive.info(FILE), r = await fetch(it["@microsoft.graph.downloadUrl"], { cache: "no-store" }); if (!r.ok) throw Error("Không đọc được dữ liệu");
     const d = await r.json(); for (const t in COLS) if (!Array.isArray(d[t])) throw Error("File dữ liệu không đúng định dạng");
-    data = d; tag = it.cTag; etag = it.eTag; read = hm().slice(0, 5); if (d.settings) { CATS = d.settings.cats; MONTHLY = d.settings.monthly; HELPER = d.settings.helper; }
+    data = d; tag = it.cTag; etag = it.eTag; read = hm().slice(0, 5); named(d); keep();
   }
   // ---- passcodes: kept in the data file, never in this public code. One opens everything, the other only shows. This is a screen lock; the Microsoft sign-in is what protects the data.
   let role = "", away = 0, wrong = 0, locked = null; const VIEW = "Chế độ chỉ xem, không sửa được", codes = () => data && data.settings && data.settings.codes;
-  const setRole = r => { role = r; document.documentElement.classList.toggle("ro", r === "view"); try { r ? sessionStorage.setItem("miotan-role", r) : sessionStorage.removeItem("miotan-role"); } catch {} };
+  const setRole = r => { role = r; document.documentElement.classList.toggle("ro", ro()); try { r ? sessionStorage.setItem("miotan-role", r) : sessionStorage.removeItem("miotan-role"); } catch {} };
   const setRole2 = () => { try { sessionStorage.removeItem("miotan-role"); } catch {} };        // ask again; what is on screen keeps its rights until the code is in
   function gate() {
     if (!codes()) { setRole("full"); return Promise.resolve(); }
@@ -45,16 +57,16 @@ var Cloud = (function () {
     });
   }
   const LOCKED = '[data-cloud="backup"],[data-calok],[data-do="newtrip"],[data-do="spend"],[data-do="earn"],[data-do="audit"],[data-do="newperson"],[data-edit],[data-step],[data-monthly],[data-act],[data-retry],[data-drop],[data-del],.pick,#view [data-r],#dlg footer .btn.p';
-  addEventListener("click", e => { if (role === "view" && e.target.closest(LOCKED)) { e.preventDefault(); e.stopImmediatePropagation(); toast(VIEW); } }, true);
+  addEventListener("click", e => { if (ro() && e.target.closest(LOCKED)) { e.preventDefault(); e.stopImmediatePropagation(); toast(off ? OFF : VIEW); } else if (off && e.target.closest("[data-media]")) { e.preventDefault(); e.stopImmediatePropagation(); toast("Ảnh, video và hợp đồng cần có mạng"); } }, true);
   // Apply one change to the newest copy. If another device saved in between, take its copy and apply the change again.
-  const change = fn => role !== "full" ? Promise.reject(Error(VIEW)) : chain = chain.catch(() => {}).then(async () => {
+  const change = fn => off ? Promise.reject(Error(OFF)) : role !== "full" ? Promise.reject(Error(VIEW)) : chain = chain.catch(() => {}).then(async () => {
     const op = crypto.randomUUID(); let out, err;
     for (let i = 0; i < 4; i++) {
       try {
         if (i) { await new Promise(r => setTimeout(r, 400 * i)); await pull(); if ((data.ops || []).includes(op)) return out; }     // it had been saved; only the answer was lost
         const next = structuredClone(data); out = fn(next); next.ops = [...(next.ops || []), op].slice(-20); next.saved = stamp();
         const day = stamp().slice(0, 10), old = data.backup !== day && data; next.backup = day;
-        const it = await OneDrive.write(FILE, next, etag); if (old) backup(old, day); data = next; tag = it.cTag; etag = it.eTag; read = hm().slice(0, 5); bookLater(); return out;
+        const it = await OneDrive.write(FILE, next, etag); if (old) backup(old, day); data = next; tag = it.cTag; etag = it.eTag; read = hm().slice(0, 5); keep(); bookLater(); return out;
       } catch (e) { err = e; if (e instanceof OneDrive.SignIn || (e.status && e.status !== 412 && e.status !== 409 && e.status !== 429 && e.status < 500)) throw e; }
     }
     throw err && !err.status ? Error("Mất kết nối, chưa lưu được. Hãy thử lại") : err;
@@ -79,7 +91,7 @@ var Cloud = (function () {
   async function backups() { return (await OneDrive.list("Backup")).filter(f => /^(miotan|truoc-khoi-phuc)-[\d-]+\.json$/.test(f.name)).map(f => { const m = f.name.match(/(\d{4})-(\d\d)-(\d\d)(?:-(\d\d)(\d\d))?/), safe = f.name[0] === "t"; return { name: f.name, key: m[0], label: safe ? `Trước khi khôi phục, ${m[4]}:${m[5]} ngày ${m[3]}/${m[2]}/${m[1]}` : `Đầu ngày ${m[3]}/${m[2]}/${m[1]}` }; }).sort((a, b) => a.key < b.key ? 1 : -1); }
   async function peek(name) { const d = await OneDrive.read("Backup/" + name); for (const t in COLS) if (!Array.isArray(d[t])) throw Error("Bản sao lưu bị hỏng"); return Object.fromEntries(Object.keys(COLS).map(t => [t, d[t].filter(r => !r.deleted)])); }
   async function restore(name) {
-    if (role !== "full") throw Error(VIEW); const old = await OneDrive.read("Backup/" + name); for (const t in COLS) if (!Array.isArray(old[t])) throw Error("Bản sao lưu bị hỏng");
+    if (off) throw Error(OFF); if (role !== "full") throw Error(VIEW); const old = await OneDrive.read("Backup/" + name); for (const t in COLS) if (!Array.isArray(old[t])) throw Error("Bản sao lưu bị hỏng");
     await chain.catch(() => {}); await pull(); const s = stamp(); await OneDrive.write(`Backup/truoc-khoi-phuc-${s.slice(0, 10)}-${s.slice(11, 13)}${s.slice(14, 16)}.json`, data);
     await change(d => { const now = structuredClone({ trips: d.trips, media: d.media }); for (const t of ["customers", "trips", "ledger"]) d[t] = structuredClone(old[t]);
       for (const t of d.trips) { const n = now.trips.find(x => x.id === t.id); if (n && n.media_dir) t.media_dir = n.media_dir; }          // folders in OneDrive keep today's names
@@ -121,7 +133,7 @@ var Cloud = (function () {
     await change(d => { const x = row(d, table, id); x.deleted = undo ? 0 : 1; x.updated = stamp(); }); return { ok: true };
   }
   async function send(trip, kind, file, onp) {
-    if (role !== "full") throw Error(VIEW);
+    if (off) throw Error(OFF); if (role !== "full") throw Error(VIEW);
     const name = file.name.replace(/[\x00-\x1f/\\]/g, "_").slice(-120), e = (name.match(/\.[^.]+$/) || [""])[0].toLowerCase(), t = row(data, "trips", trip); let lock;
     if (!t || t.deleted) throw Error("Không tìm thấy chuyến"); if (!file.size) throw Error("File trống");
     if (!(kind === "hopdong" ? IMG.test(e) || DOCS.test(e) : IMG.test(e) || MOV.test(e))) throw Error(kind === "hopdong" ? "Chỉ nhận PDF, Word hoặc ảnh" : "Chỉ nhận ảnh hoặc video");
@@ -153,8 +165,9 @@ var Cloud = (function () {
   }
   new MutationObserver(l => { for (const r of l) for (const x of r.addedNodes) if (x.querySelectorAll) queue.push(...(x.matches("[data-od]") ? [x] : []), ...x.querySelectorAll("[data-od]")); work(); }).observe(document.documentElement, { childList: true, subtree: true });
   // Documents are downloaded first, because iPhone only opens the share sheet straight after a tap.
-  const docButtons = m => { setTimeout(() => ready(m)); return `<div class="links"><button class="btn p" data-doc="share" disabled>Đang tải…</button><a class="btn" data-doc="open" target="_blank" hidden>${/pdf$/i.test(m.file) ? "Mở PDF" : "Tải về"}</a></div>`; };
+  const docButtons = m => { setTimeout(() => ready(m)); return `<div class="links"><button class="btn p" data-doc="share" disabled>Đang tải…</button><a class="btn" data-doc="open" target="_blank" hidden>${/pdf$/i.test(m.file) ? "Mở PDF" : "Tải về"}</a>${/docx$/i.test(m.file) ? '<button class="btn" data-doc="pdf">Tạo PDF</button>' : ""}</div>`; };
   async function ready(m) {
+    const p = $('#view [data-doc="pdf"]'); if (p) p.onclick = async () => { p.disabled = true; p.textContent = "Đang tạo PDF…"; try { const x = await toPdf(m); await load(); if (p.isConnected && $("#view").open) viewer(x.id); toast("✓ Đã lưu PDF vào chuyến"); } catch (e) { p.disabled = false; p.textContent = "Tạo PDF"; toast("Lỗi: " + e.message); } };
     const b = $('#view [data-doc="share"]'), a = $('#view [data-doc="open"]'); if (!b) return;
     try {
       let f = blobs.get(m.id); if (!f) { const r = await fetch(await address(m.id, true)); if (!r.ok) throw Error(); f = await r.blob(); blobs.set(m.id, f); }
@@ -186,11 +199,16 @@ var Cloud = (function () {
     return ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//miotan//VI", "METHOD:PUBLISH", "BEGIN:VEVENT", `UID:miotan-${id}-${ev.a}@miotan`, `DTSTAMP:${z(Date.now())}`, `DTSTART:${z(ev.a)}`, `DTEND:${z(ev.b)}`, `SUMMARY:${e(ev.title)}`, `DESCRIPTION:${e(ev.notes)}`, ...["-P1D", "-PT4H", "-PT1H"].flatMap(k => ["BEGIN:VALARM", "ACTION:DISPLAY", `DESCRIPTION:${e(ev.title)}`, `TRIGGER:${k}`, "END:VALARM"]), "END:VEVENT", "END:VCALENDAR"].map(fold).join("\r\n") + "\r\n";
   }
   const open = u => { location.href = u; };
+  async function toPdf(m) {
+    let b; for (let i = 0; ; i++) try { b = await OneDrive.pdf(m.item); break; } catch (e) { if (i > 2 || e instanceof OneDrive.SignIn) throw e; await new Promise(r => setTimeout(r, 1500 * (i + 1))); }      // a new file can take OneDrive a moment
+    return send(m.trip_id, "hopdong", new File([b], m.name.replace(/\.docx$/i, "") + ".pdf", { type: "application/pdf" }));
+  }
   async function act(a, t) {
     if (a === "contract") {
       const { r, g } = paper(t.id), blank = Object.keys(NEED).filter(k => !g[k]).map(k => NEED[k]); if (blank.length && !confirm(`Còn trống: ${blank.join(", ")}.\n\nVẫn tạo file?`)) return;
       toast("Đang tạo hợp đồng…"); let name, c; try { name = `HDTX ${Files.safeName(g["Họ tên"])}.docx`; c = await Files.buildContract(await OneDrive.bytes(TEMPLATE), r); } catch (e) { throw e.status === 404 ? Error(`Không thấy "${TEMPLATE}" trong thư mục Miotan trên OneDrive`) : typeof e === "string" ? Error(e) : e; }
-      const m = await send(t.id, "hopdong", new File([c.blob], name)); await save("trips", { id: t.id, contract_at: hm() }); await load(); viewer(m.id); return toast("✓ Đã tạo và lưu hợp đồng vào chuyến");
+      const m = await send(t.id, "hopdong", new File([c.blob], name)); await save("trips", { id: t.id, contract_at: hm() }); let show = m, bad = ""; toast("Đang tạo PDF…"); try { show = await toPdf(m); } catch (e) { bad = e.message; }
+      await load(); viewer(show.id); return toast(bad ? `Đã lưu file Word. ${bad}, bấm «Tạo PDF» để thử lại` : "✓ Đã lưu hợp đồng Word và PDF vào chuyến");
     }
     const cal = a === "calendar", ev = eventOf(t.id), at = cal ? t.cal_at : t.msg_at;
     if (!confirm(`${at ? `⚠︎ Đã mở ${cal ? "Lịch" : "tin nhắn"} lúc ${at}. Làm lại có thể bị trùng.\n\n` : ""}${cal ? "Mở Lịch để thêm sự kiện này?" : `Soạn tin nhắn này tới ${MESSAGE_TO}?`}\n\n${ev.title}\n\n${ev.notes}`)) return;
@@ -222,31 +240,32 @@ var Cloud = (function () {
   }
 
   // ---- opening the app
-  const nav = on => document.querySelector("nav").style.display = on ? "" : "none";
+  const nav = on => { document.querySelector("nav").style.display = on ? "" : "none"; document.querySelector(".logo").style.visibility = on ? "" : "hidden"; };
   const page = h => { nav(false); document.body.className = ""; $("#main").innerHTML = `<div class="trip"><h1 style="margin:20px 0 14px">Miotan</h1>${h}</div>`; };
   const WAIT = '<p class="mut" role="status">Đang mở dữ liệu…</p><div class="sk"></div><div class="sk"></div><div class="sk"></div>';
   function login(msg) { page(`${msg ? `<div class="warn">${esc(msg)}</div>` : ""}<div class="sec"><p style="margin-top:0">Đăng nhập tài khoản Microsoft cá nhân đang chứa dữ liệu Miotan.</p><button class="btn p" id="in">Đăng nhập OneDrive</button></div>`); $("#in").onclick = () => OneDrive.signIn(); }
   async function start() {
     if (navigator.serviceWorker) navigator.serviceWorker.register("../sw.js").catch(() => {});
-    page(WAIT); let ok; try { ok = await OneDrive.start(); } catch (e) { return login(e.message); } if (!ok) return login();
+    page(WAIT); if (!navigator.onLine && await goOff()) return;
+    let ok; try { ok = await OneDrive.start(); } catch (e) { if (!(e instanceof OneDrive.SignIn) && await goOff()) return; return login(e.message); } if (!ok) return !(await reach()) && await goOff() ? undefined : login();
     let tried = false; try { tried = !!sessionStorage.getItem("miotan-quiet"); sessionStorage.removeItem("miotan-quiet"); } catch {}
-    if (OneDrive.age() > 8 && !tried) { try { sessionStorage.setItem("miotan-quiet", "1"); return await OneDrive.signIn(true); } catch {} }
+    if (OneDrive.age() > 8 && !tried) { if (!(await reach()) && await goOff()) return; try { sessionStorage.setItem("miotan-quiet", "1"); return await OneDrive.signIn(true); } catch {} }
     await open1();
   }
   async function open1() {
-    try { await pull(); page(""); await gate(); nav(true); await load(); checkBook(); } catch (e) {
-      if (e instanceof OneDrive.SignIn) return login("Phiên đăng nhập đã hết hạn."); if (e.status === 404) return setup();
+    try { await Promise.race([pull(), new Promise((_, no) => setTimeout(() => no(Error("Mạng quá chậm")), 20000))]); page(""); await gate(); nav(true); await load(); checkBook(); } catch (e) {
+      if (e instanceof OneDrive.SignIn) return login("Phiên đăng nhập đã hết hạn."); if (e.status === 404) return setup(); if (!e.status && await goOff()) return;
       page(`<div class="warn">Không mở được dữ liệu: ${esc(e.message)}</div><button class="btn p" id="again">Thử lại</button>`); $("#again").onclick = () => { page(WAIT); open1(); };
     }
   }
   const idle = () => !document.querySelector("dialog[open]") && !UP.some(u => !u.error);
   document.addEventListener("visibilitychange", async () => {        // back in the app: show what another device may have changed
-    if (document.visibilityState !== "visible") { away = Date.now(); return; } if (!data) return;
-    if (codes() && !locked && away && Date.now() - away > 5 * 60000) { setRole2(); await gate(); draw(); } if (locked || !idle()) return; if (OneDrive.age() > 20) return location.reload();
+    if (document.visibilityState !== "visible") { away = Date.now(); return; } if (!data) return; if (off && await reach()) return location.reload();
+    if (codes() && !locked && away && Date.now() - away > 5 * 60000) { setRole2(); await gate(); draw(); } if (off || locked || !idle()) return; if (OneDrive.age() > 20) return location.reload();
     try { const it = await OneDrive.info(FILE); if (it.cTag !== tag && idle()) { await chain.catch(() => {}); await pull(); if (idle()) { const y = scrollY; await load(); scrollTo(0, y); } } } catch {}
   });
-  const foot = () => `<p class="mut" style="margin-top:26px">Dữ liệu trong OneDrive, cập nhật lúc ${read}. <button class="btn" data-cloud="again">Làm mới</button> ${codes() ? '<button class="btn" data-cloud="lock">Khoá</button> ' : ""}<button class="btn" data-cloud="backup">Khôi phục</button> <button class="btn" data-cloud="out">Đăng xuất</button></p>`;
-  document.addEventListener("click", async e => { const b = e.target.closest("[data-cloud]"); if (!b) return; if (b.dataset.cloud === "backup") return restoreForm(); if (b.dataset.cloud === "lock") { setRole2(); await gate(); return draw(); } if (b.dataset.cloud === "out") { if (!confirm("Đăng xuất Miotan trên máy này? Dữ liệu vẫn còn trong OneDrive.")) return; OneDrive.signOut(); setRole(""); data = null; return login(); } b.disabled = true; try { await pull(); await load(); toast("✓ Đã làm mới"); } catch (x) { toast("Lỗi: " + x.message); b.disabled = false; } });
+  const foot = () => off ? `<p class="mut" style="margin-top:26px">Dữ liệu lưu trên máy này lúc ${read}. ${codes() ? '<button class="btn" data-cloud="lock">Khoá</button>' : ""}</p>` : `<p class="mut" style="margin-top:26px">Dữ liệu trong OneDrive, cập nhật lúc ${read}. <button class="btn" data-cloud="again">Làm mới</button> ${codes() ? '<button class="btn" data-cloud="lock">Khoá</button> ' : ""}<button class="btn" data-cloud="backup">Khôi phục</button> <button class="btn" data-cloud="out">Đăng xuất</button></p>`;
+  document.addEventListener("click", async e => { const b = e.target.closest("[data-cloud]"); if (!b) return; if (b.dataset.cloud === "on") { b.disabled = true; if (await reach()) return location.reload(); b.disabled = false; return toast("Vẫn chưa có mạng"); } if (b.dataset.cloud === "backup") return restoreForm(); if (b.dataset.cloud === "lock") { setRole2(); await gate(); return draw(); } if (b.dataset.cloud === "out") { if (!confirm("Đăng xuất Miotan trên máy này? Dữ liệu vẫn còn trong OneDrive.")) return; OneDrive.signOut(); caches.delete("miotan-data"); setRole(""); data = null; return login(); } b.disabled = true; try { await pull(); await load(); toast("✓ Đã làm mới"); } catch (x) { toast("Lỗi: " + x.message); b.disabled = false; } });
 
   // ---- first run: copy everything over from the folder made on the Mac. The data file goes last, so a stopped copy can simply be started again.
   function setup() {
@@ -280,5 +299,5 @@ var Cloud = (function () {
     if (path === "/api/delete") return remove(b.table, b.id, b.undo);
     throw Error("Chức năng này chỉ có trên máy Mac");
   }
-  return { api, backups, peek, restore, send, src, docButtons, act, texts, start, foot, bookLine, viewOnly: () => role === "view" };
+  return { api, backups, peek, restore, send, src, docButtons, act, texts, start, foot, bookLine, viewOnly: ro };
 })();
