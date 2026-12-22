@@ -12,8 +12,8 @@ var Calc = (function () {
   const income = t => pickup(t) + (mioto(t) ? n(t.wallet) : n(t.deposit));
   const full = t => income(t) + n(t.charge) + n(t.over_fee);                       // Doanh thu once the trip is finished
   const revenue = t => t.status === "xong" ? full(t) : t.status === "huy" ? n(t.kept) : 0;
-  // Everything the customer paid, including what Mioto keeps.
-  const paid = t => t.status === "xong" ? n(t.deposit) + pickup(t) + n(t.charge) + n(t.over_fee) : t.status === "huy" ? n(t.kept) : 0;
+  // Everything the customer paid so far. A Mioto deposit counts once the trip is finished (then including what Mioto keeps); a direct deposit counts as soon as it is paid.
+  const paid = t => t.status === "xong" ? n(t.deposit) + pickup(t) + n(t.charge) + n(t.over_fee) : t.status === "huy" ? n(t.kept) : t.status === "coc" || t.status === "thue" ? (mioto(t) ? 0 : n(t.deposit)) + (t.status === "thue" ? paidStart(t) : 0) : 0;
   // When a trip's money enters the fund. Mioto holds its own deposits.
   function fundLines(t) {
     const out = [], add = (date, amount, what) => { if (amount) out.push({ date, amount, what, trip: t }); };
