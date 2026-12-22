@@ -63,11 +63,45 @@ var Calc = (function () {
     const a = at(t.start, t.start_time, "00:00"), b = at(t.end || t.start, t.end_time, "23:59");
     return trips.filter(o => o.id !== t.id && o.status !== "huy" && o.status !== "xong" && o.start && at(o.start, o.start_time, "00:00") < b && at(o.end || o.start, o.end_time, "23:59") > a);
   }
+  // ---- input checks. "bad" stops the save; "ask" is shown and can be confirmed. Only what changed is checked, so an old record never blocks a small edit.
+  const dayGap = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5), daysFor = t => t.start && t.end && t.end >= t.start ? Math.max(1, dayGap(t.start, t.end)) : null;
+  const same = (a, b) => String(a == null ? "" : a) === String(b == null ? "" : b);
+  function checkTrip(o, old, trips) {
+    const t = { ...old, ...o }, bad = [], ask = [], ch = (...k) => k.some(x => !same(t[x], old[x])), num = v => String(Math.round(v)).replace(/\B(?=(\d{3})+$)/g, ".");
+    if (t.start && t.end && ch("start", "end", "start_time", "end_time")) {
+      if (t.end < t.start) bad.push("Ngày trả trước ngày nhận"); else if (t.end === t.start && t.start_time && t.end_time && t.end_time <= t.start_time) bad.push("Giờ trả phải sau giờ nhận");
+    }
+    if (n(t.total) && n(t.deposit) > n(t.total) && ch("total", "deposit")) bad.push("Giữ chỗ lớn hơn thành tiền");
+    if (t.days != null && t.days !== "" && n(t.days) < 1 && ch("days")) bad.push("Số ngày thuê phải từ 1 trở lên");
+    if (n(t.odo_start) && n(t.odo_end) && n(t.odo_end) < n(t.odo_start)) bad.push("ODO trả nhỏ hơn ODO nhận");
+    const d = daysFor(t); if (!bad.length && d && t.status !== "xong" && t.status !== "huy" && ch("days", "start", "end")) {
+      if (!n(t.days)) ask.push("Chưa có số ngày thuê, sẽ không tính được giới hạn km"); else if (n(t.days) !== d && n(t.days) !== dayGap(t.start, t.end) + 1) ask.push(`Số ngày thuê là ${t.days}, nhưng ngày nhận và trả cách nhau ${d} ngày`);
+    }
+    const km = n(t.odo_start) && n(t.odo_end) ? t.odo_end - t.odo_start : 0; if (km > 1000 * Math.max(1, n(t.days)) && ch("odo_start", "odo_end")) ask.push(`Đã đi ${num(km)} km, có vẻ quá nhiều. Kiểm tra lại ODO`);
+    if (n(t.odo_start) && ch("odo_start")) { const last = Math.max(0, ...trips.filter(x => x.id !== t.id && x.status === "xong" && x.start && t.start && x.start < t.start).map(x => n(x.odo_end))); if (n(t.odo_start) < last) ask.push(`ODO nhận ${num(t.odo_start)} nhỏ hơn ODO của chuyến trước (${num(last)})`); }
+    return { bad, ask };
+  }
+  const realDate = s => { const m = /^(\d\d?)\/(\d\d?)\/(\d{4})$/.exec(s || ""); if (!m) return ""; const d = new Date(Date.UTC(+m[3], m[2] - 1, +m[1])); return d.getUTCMonth() === m[2] - 1 && +m[3] > 1900 ? d.toISOString().slice(0, 10) : ""; };
+  const tel = s => String(s || "").replace(/[ .()-]/g, "").replace(/^\+?84(?=\d{9}$)/, "0");
+  function checkPerson(o, old, people, today) {
+    const bad = [], ask = [], ch = k => o[k] && !same(o[k], old[k]);
+    for (const [k, l] of [["dob", "Ngày sinh"], ["id_date", "Ngày cấp CCCD"], ["lic_date", "Ngày cấp GPLX"]]) if (ch(k)) { const d = realDate(o[k]); if (!d) bad.push(`${l} không đúng, cần dạng 31/12/1990`); else if (d > today) bad.push(`${l} ở tương lai`); else if (k === "dob" && +today.slice(0, 4) - d.slice(0, 4) - (today.slice(5) < d.slice(5)) < 18) ask.push("Khách chưa đủ 18 tuổi"); }
+    if (ch("phone")) { if (!/^(0\d{9}|\+\d{8,15})$/.test(tel(o.phone))) ask.push(`SĐT ${o.phone} không giống số điện thoại`); const p = people.find(c => c.id !== old.id && c.phone && tel(c.phone) === tel(o.phone)); if (p) ask.push(`SĐT này đang là của ${p.name}. Nếu là cùng một người, hãy chọn khách đó thay vì tạo mới`); }
+    if (ch("id_no") && !/^\d{12}$/.test(o.id_no.replace(/\s/g, ""))) ask.push(`Số CCCD ${o.id_no} không đủ 12 số`);
+    if (ch("lic_no") && !/^\d{12}$/.test(o.lic_no.replace(/\s/g, ""))) ask.push(`Số GPLX ${o.lic_no} không đủ 12 số`);
+    return { bad, ask };
+  }
+  // ---- what to do: hand over a booked car, take back a rented one. now = "2026-12-22T15:42"
+  function jobs(trips, now, days) {
+    const last = new Date(Date.parse(now.slice(0, 10)) + days * 864e5).toISOString().slice(0, 10);
+    return trips.filter(t => t.status === "coc" && t.start || t.status === "thue").map(t => { const out = t.status === "coc", date = out ? t.start : t.end, time = out ? t.start_time : t.end_time; return { t, out, date, time, late: !!date && `${date}T${time || "23:59"}` < now }; })
+      .sort((a, b) => `${a.date || "0"}T${a.time || "23:59"}` < `${b.date || "0"}T${b.time || "23:59"}` ? -1 : 1).map(j => ({ ...j, soon: !j.date || j.date <= last }));
+  }
   const plain = s => String(s == null ? "" : s).normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "d").replace(/Đ/g, "D").toLowerCase();
   // Every word must appear; digits also match numbers written with spaces or dots.
   function matches(q, fields) {
     const text = plain(fields.join(" ")), digits = fields.map(f => String(f == null ? "" : f).replace(/[ .]/g, "")).join(" ");
     return plain(q).split(/\s+/).filter(Boolean).every(w => text.includes(w) || (/^\d{3,}$/.test(w) && digits.includes(w)));
   }
-  return { n, RATE, KM_DAY, OVER, overKm, mioto, pickup, paidStart, left, income, full, revenue, paid, fundLines, fund, months, chargeFor, overlaps, plain, matches, NOT_CAR };
+  return { n, RATE, KM_DAY, OVER, overKm, mioto, pickup, paidStart, left, income, full, revenue, paid, fundLines, fund, months, chargeFor, overlaps, daysFor, checkTrip, checkPerson, jobs, plain, matches, NOT_CAR };
 })();

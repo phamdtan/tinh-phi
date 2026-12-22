@@ -43,6 +43,10 @@ body.mio .sec h2,body.dir .sec h2{color:var(--acc)}.card{overflow:hidden}.card .
 @media(max-width:640px){#clock{position:sticky;right:auto;height:auto;justify-content:flex-end;background:var(--bg);padding:calc(6px + env(safe-area-inset-top)) 14px 6px}main{padding-top:6px}}
 #lock{width:100vw;max-width:100vw;height:100dvh;max-height:100dvh;border-radius:0;background:var(--bg)}#lock>div{min-height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:20px;box-sizing:border-box}#lock p{margin:0;color:var(--mut)}#lock p.bad{color:var(--bad)}.dots{display:flex;gap:16px;margin:4px 0 14px}.dots i{width:15px;height:15px;border-radius:50%;border:2px solid var(--mut);box-sizing:border-box}.dots i.on{background:var(--acc);border-color:var(--acc)}#lock.no .dots{animation:no .3s}@keyframes no{25%{transform:translateX(-9px)}75%{transform:translateX(9px)}}.keys{display:grid;grid-template-columns:repeat(3,76px);gap:14px}.keys button{height:76px;border-radius:50%;border:1px solid var(--line);background:var(--card);color:var(--ink);font:inherit;font-size:27px;cursor:pointer;touch-action:manipulation}.keys button:active{background:var(--soft)}.keys button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 .ro :is([data-do="newtrip"],[data-do="spend"],[data-do="earn"],[data-do="audit"],[data-do="newperson"],[data-edit],[data-step],[data-retry],[data-drop],[data-del],.pick,.go,#view [data-r],#dlg footer,.sec:has([data-act])){display:none!important}.ro #clock:before{content:"Chỉ xem";background:var(--warnbg);color:var(--warn);border-radius:6px;padding:2px 8px;font-weight:600}.ro input:disabled,.ro select:disabled{opacity:1;-webkit-text-fill-color:var(--ink)}
+.more{border:1px solid var(--line);border-radius:12px;background:var(--card);margin-top:12px;padding:0 14px}.more summary{padding:13px 0;font-weight:600;cursor:pointer}.more[open]{padding-bottom:14px}.more input,.more select,.more textarea{background:var(--bg)}.lab textarea{margin-top:3px;color:var(--ink);font-size:16px}@media(max-width:560px){.two2{grid-template-columns:1fr 1fr}}
+.job{display:flex;align-items:center;gap:8px;border-bottom:1px solid var(--line);padding-right:12px}.job:last-child{border-bottom:0}.job>button{flex:1;min-width:0;display:grid;grid-template-columns:82px 1fr;gap:10px;align-items:center;padding:12px 0 12px 14px;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}.job .wn b{display:block;font-size:15px}.job .wn{color:var(--mut);font-size:15px;font-variant-numeric:tabular-nums}.job .wn b{color:var(--ink)}.job small{display:block;color:var(--mut);font-size:14px;overflow-wrap:anywhere}.job em{font-style:normal;font-size:13px;font-weight:600;border-radius:6px;padding:1px 7px;background:var(--warnbg);color:var(--warn)}.job.late .wn b{color:var(--warn)}#jobs{margin-bottom:14px}
+.mo{background:var(--card);border:1px solid var(--line);border-radius:12px;margin-bottom:10px;overflow:hidden}.mo summary{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px 14px;cursor:pointer;list-style:none}.mo summary::-webkit-details-marker{display:none}.mo summary>span:first-child{position:relative;padding-left:22px;min-width:0}.mo summary>span:first-child:before{content:"›";position:absolute;left:0;top:10px;font-size:22px;line-height:1;color:var(--mut);transition:transform .15s}.mo[open] summary>span:first-child:before{transform:rotate(90deg)}.mo summary small{display:block;color:var(--mut);font-size:14px}.mo .m{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}.mo .m>span{display:block;font-size:15px}.mo[open] summary{border-bottom:1px solid var(--line)}.in2{padding:8px 14px 12px}summary:focus-visible{outline:2px solid var(--acc);outline-offset:-2px}@media(min-width:641px){.phone{display:none}}@media(max-width:640px){.wide{display:none}}
+.ro [data-cloud="backup"]{display:none}
 /* quiet feedback: press, page change, forms, saving, new row */
 .btn,.card,.row,nav button,.tabs button{-webkit-tap-highlight-color:transparent;transition:background-color .15s,border-color .15s,transform .12s,opacity .15s}.btn:active:not(:disabled),.card:active{transform:scale(.98)}.row:active{background:var(--soft)}.btn:disabled{opacity:.6;cursor:default}
 .btn.wait{opacity:.85}.btn.wait:before{content:"";display:inline-block;width:.85em;height:.85em;margin-right:8px;vertical-align:-.1em;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;box-sizing:border-box;animation:spin .8s linear infinite}form.busy>:not(footer){opacity:.55;transition:opacity .2s}
@@ -64,7 +68,7 @@ const ST = { moi: "Chờ cọc", coc: "Đã cọc", thue: "Đang thuê", xong: "
 let CATS = ["Tiền bãi", "Trả người phụ", "Phí sạc", "Giao xe", "Bảo dưỡng", "Sửa chữa", "Bảo hiểm", "Trả nợ mua xe", "Chi cá nhân", "Điều chỉnh", "Khác"];
 let MONTHLY = [], HELPER = "Trả người phụ";
 const CLOUD = window.Cloud;       // set only in the OneDrive version (cloud.js); the Mac app talks to its own server
-let D = { customers: [], trips: [], ledger: [], media: [] }, view = location.hash.slice(1) || "home", F = { tab: "now", open: false, q: "", st: "", mo: "", a: "", b: "", pq: "", fm: "", fc: "" };
+let D = { customers: [], trips: [], ledger: [], media: [] }, view = location.hash.slice(1) || "home", F = { tab: "now", open: false, q: "", st: "", mo: "", a: "", b: "", pq: "", fc: "", mopen: {} };
 let waiting = 0; const wait = async p => { document.documentElement.classList.toggle("saving", ++waiting > 0); try { return await p; } finally { document.documentElement.classList.toggle("saving", --waiting > 0); } };      // thin moving line at the top while something is being saved
 async function api(path, body) {
   if (CLOUD) return body ? wait(CLOUD.api(path, body)) : CLOUD.api(path, body);
@@ -75,7 +79,25 @@ async function load() { D = await api("/api/all"); draw(); }
 const who = id => D.customers.find(c => c.id === id) || { name: "(chưa có tên)" };
 const byStart = (a, b) => (b.start || "9") < (a.start || "9") ? -1 : 1;
 let tt; function toast(msg, act, fn) { const t = $("#toast"); t.textContent = msg; if (act) { const b = document.createElement("button"); b.textContent = act; b.onclick = () => { t.style.display = "none"; fn(); }; t.append(b); } t.style.display = "flex"; clearTimeout(tt); tt = setTimeout(() => t.style.display = "none", act || msg.length > 60 ? 8000 : 3000); }
-let last = ""; const save = async (table, row, person) => { if (person && !CLOUD) row = { ...row, customer_id: (await save("customers", person)).id }; const r = await api("/api/save", { table, row, person }); last = `[data-${{ ledger: "led", customers: "person" }[table] || "trip"}="${r.id}"]`; return r; };
+// Only the fields that changed since the form was opened are sent, so two devices can edit the same trip without erasing each other's work.
+let last = ""; const eq = (a, b) => String(a ?? "") === String(b ?? "");
+const opened = () => { const f = $("#dlg").open && $("#dlg form"); return f && f.snap || D; };
+const NAMES = { status: "Trạng thái", customer_id: "Khách", source: "Đặt qua", code: "Mã chuyến", start: "Ngày nhận", start_time: "Giờ nhận", end: "Ngày trả", end_time: "Giờ trả", days: "Số ngày thuê", delivery: "Địa chỉ giao xe", unit_price: "Đơn giá", total: "Thành tiền", deposit: "Giữ chỗ", deposit_date: "Ngày nhận cọc", collect: "Thu khách khi nhận xe", wallet: "Ví Mioto", surcharge: "Phụ thu", discount: "Giảm giá", odo_start: "ODO nhận", odo_end: "ODO trả", charge: "Phí sạc", over_fee: "Phí vượt giới hạn", paid_start: "Đã thu khi giao xe", kept: "Tiền giữ lại", cancel_date: "Ngày huỷ", etc_fee: "ETC", etc_list: "Danh sách ETC", clean_fee: "Phí vệ sinh", note: "Ghi chú", amount: "Số tiền", category: "Loại", date: "Ngày", months: "Cho tháng", trip_id: "Thuộc chuyến", name: "Họ tên", phone: "SĐT", id_no: "Số CCCD", id_date: "Ngày cấp CCCD", dob: "Ngày sinh", lic_no: "Số GPLX", lic_date: "Ngày cấp GPLX", lic_class: "Hạng", address: "Địa chỉ thường trú", contact: "Địa chỉ liên lạc" };
+const say1 = (k, v) => v == null || v === "" ? "(trống)" : k === "status" ? ST[v] : k === "customer_id" ? who(+v).name : k === "source" ? (v === "mioto" ? "Mioto" : "Trực tiếp") : k === "etc_list" ? "danh sách khác" : /^\d{4}-\d\d-\d\d$/.test(v) ? dm(v) : /^(unit_price|total|deposit|collect|wallet|surcharge|discount|charge|over_fee|paid_start|kept|etc_fee|clean_fee|amount)$/.test(k) ? vnd(v) : v;
+const save = async (table, row, person) => {
+  if (person && !CLOUD) row = { ...row, customer_id: (await save("customers", person)).id };
+  const old = row.id && opened()[table].find(x => x.id === row.id); let base;
+  if (old) { const c = Object.fromEntries(Object.entries(row).filter(([k, v]) => k !== "id" && !eq(v, old[k]))); base = Object.fromEntries(Object.keys(c).map(k => [k, old[k]])); row = { ...c, id: row.id }; }
+  const done = r => { last = `[data-${{ ledger: "led", customers: "person" }[table] || "trip"}="${r.id}"]`; return r; };
+  if (old && !Object.keys(base).length && !person) return done(old);
+  try { return done(await api("/api/save", { table, row, person, base })); }
+  catch (e) { if (!e.clash) throw e;
+    if (!confirm("Máy khác vừa sửa cùng chỗ này:\n\n" + e.clash.map(c => `${NAMES[c.k] || c.k}: máy kia ghi ${say1(c.k, c.theirs)}, bạn ghi ${say1(c.k, c.mine)}`).join("\n") + "\n\nBấm OK để dùng số của bạn. Bấm Huỷ để giữ số của máy kia.")) throw Error("Chưa lưu. Đóng mẫu này rồi mở lại để xem số mới nhất");
+    return done(await api("/api/save", { table, row, person })); }
+};
+// Shows what looks wrong. True = go on saving.
+const passed = (...r) => { const bad = r.flatMap(x => x.bad), ask = r.flatMap(x => x.ask); if (bad.length) { toast(bad.join(". ")); return false; } return !ask.length || confirm("Kiểm tra lại:\n\n" + ask.map(x => "• " + x).join("\n") + "\n\nVẫn lưu?"); };
+const clashes = (o, t) => ({ bad: [], ask: LIVE(o) && ["start", "end", "start_time", "end_time", "status"].some(k => !eq(o[k], t[k])) ? Calc.overlaps({ ...o, id: t.id }, D.trips).map(x => `Trùng lịch với ${who(x.customer_id).name}: ${dm(x.start)} → ${dm(x.end)}`) : [] });
 // After deleting, show the list the thing was in, never the page of something that is gone. Undo brings it back and reopens it.
 async function remove(table, id, what) {
   const d = $("#dlg"), t = table === "trips" && D.trips.find(x => x.id === id), here = t && view === "trip/" + id, y = scrollY; d.inert = true;
@@ -99,13 +121,19 @@ const list = (rows, none) => `<div class="list">${rows.join("") || `<div class="
 const stat = (l, v, c) => `<div class="stat"><span>${l}</span><b class="${c || ""}">${v}</b></div>`;
 const opts = (a, v) => a.map(([k, l]) => `<option value="${esc(k)}"${String(k) === String(v ?? "") ? " selected" : ""}>${esc(l)}</option>`).join("");
 
+// Việc cần làm: hand-overs and returns that are late, or due within 3 days
+function jobs() {
+  const all = Calc.jobs(D.trips, vnNow().slice(0, 16), 3), a = all.filter(j => j.soon), t0 = today(), t1 = new Date(Date.parse(t0) + 864e5).toISOString().slice(0, 10), day = d => !d ? "Chưa rõ ngày" : d === t0 ? "Hôm nay" : d === t1 ? "Ngày mai" : `${wd(d)}, ${dm(d).slice(0, 5)}`;
+  return `<h2 style="margin-top:0">Việc cần làm</h2>` + (a.length ? `<div class="list">${a.map(j => { const c = who(j.t.customer_id), sum = j.out ? Calc.pickup(j.t) : Calc.left(j.t);
+    return `<div class="job${j.late ? " late" : ""}"><button data-trip="${j.t.id}"><span class="wn"><b>${day(j.date)}</b>${j.time || ""}</span><span><b>${j.out ? "Giao xe" : "Nhận lại xe"}</b> · ${esc(c.name)}${j.late ? ' <em>Trễ</em>' : ""}<small>${j.out ? esc(j.t.delivery || "184 Nguyễn Xí, Bình Thạnh") + " · " : ""}${sum ? "Thu " + vnd(sum) : j.out ? "Không thu thêm" : "Tính phí sạc, ETC"}</small></span></button>${c.phone ? `<a class="btn" href="tel:${esc(c.phone)}" aria-label="Gọi ${esc(c.name)}">Gọi</a>` : ""}</div>`; }).join("")}</div>`
+    : `<p class="mut" style="margin:0 0 14px">Không có việc trong 3 ngày tới.${all.length ? ` Gần nhất: ${all[0].out ? "giao xe cho" : "nhận lại xe từ"} ${esc(who(all[0].t.customer_id).name)}, ${when(all[0].date, all[0].time)}.` : ""}</p>`);
+}
 const V = {
   home() {
     const f = Calc.fund(D.trips, D.ledger), m = Calc.months(D.trips, D.ledger).find(x => x.month === today().slice(0, 7)) || { revenue: 0, cost: 0, profit: 0 };
     const act = D.trips.filter(t => t.status === "thue"), up = D.trips.filter(t => t.status === "coc").sort((a, b) => -byStart(a, b));
-    const late = [...act.filter(t => t.end && t.end < today()).map(t => `${who(t.customer_id).name}: đã qua ngày trả ${dm(t.end)}, chưa đánh dấu Hoàn thành`), ...up.filter(t => t.start && t.start < today()).map(t => `${who(t.customer_id).name}: đã qua ngày nhận ${dm(t.start)}, vẫn ở trạng thái Đã cọc`)];
     return `<div class="bar"><h1>Hôm nay, ${dm(today())}</h1><button class="btn p" data-do="newtrip">＋ Chuyến mới</button><button class="btn" data-do="spend">＋ Chi</button></div>
-    ${late.map(x => `<div class="warn">${esc(x)}</div>`).join("")}
+    <div id="jobs">${jobs()}</div>
     <div class="stats">${stat("Trong quỹ", vnd(f.total))}${stat("Trong đó tiền cọc", vnd(f.held))}${stat("Được dùng", vnd(f.free), f.free < 0 ? "bad" : "good")}${stat("Doanh thu tháng này", vnd(m.revenue))}</div>
     <div class="car">Xe: ${act.length ? act.map(t => `<button data-trip="${t.id}"><b class="out">đang thuê</b> · ${esc(who(t.customer_id).name)}${t.end ? " · trả " + (t.end_time ? t.end_time + " " : "") + dm(t.end) : ""}</button>`).join("") : '<b class="good">ở nhà</b>'}</div>${D.trips.some(t => t.status === "moi") ? `<h2>Khách đang hỏi, chờ cọc</h2>${cards(D.trips.filter(t => t.status === "moi").sort((a, b) => -byStart(a, b)), "")}` : ""}<h2>Chuyến sắp tới</h2>${cards(up, "Chưa có chuyến nào")}${CLOUD ? CLOUD.foot() : ""}`;
   },
@@ -144,19 +172,20 @@ const V = {
   fund() {
     const f = Calc.fund(D.trips, D.ledger);
     const all = [...D.trips.flatMap(Calc.fundLines).map(x => ({ date: x.date, amount: x.amount, cat: "Chuyến", title: who(x.trip.customer_id).name + (x.trip.code ? ` (${x.trip.code})` : ""), sub: x.what, attr: `data-trip="${x.trip.id}"` })), ...D.ledger.map(l => ({ date: l.date, amount: l.amount, cat: l.category, title: l.category, sub: l.note, attr: `data-led="${l.id}"` }))].sort((a, b) => a.date < b.date ? 1 : -1);
-    const months = [...new Set(all.map(x => x.date.slice(0, 7)))], r = all.filter(x => (!F.fm || x.date.startsWith(F.fm)) && (!F.fc || x.cat === F.fc)), m = today().slice(0, 7);
+    const r = all.filter(x => !F.fc || x.cat === F.fc), months = [...new Set(r.map(x => x.date.slice(0, 7)))], m = today().slice(0, 7), line = x => `<button class="row" ${x.attr}><span class="c">${x.date.slice(8)}/${x.date.slice(5, 7)}</span><span>${esc(x.title)}<small>${esc(x.sub || "")}</small></span><span class="m ${x.amount < 0 ? "bad" : "good"}">${x.amount > 0 ? "+" : ""}${vnd(x.amount)}</span></button>`;
+    const group = (k, i) => { const a = r.filter(x => x.date.startsWith(k)), S = f => a.filter(f).reduce((s, x) => s + x.amount, 0), up = S(x => x.amount > 0), dn = S(x => x.amount < 0), key = "f" + k; return `<details class="mo" data-k="${key}"${F.mopen[key] ?? !i ? " open" : ""}><summary><span><b>Tháng ${mon(k)}</b><small>${a.length} khoản</small></span><span class="m">${up ? `<span class="good">+${vnd(up)}</span>` : ""}${dn ? `<span class="bad">${vnd(dn)}</span>` : ""}</span></summary>${a.map(line).join("")}</details>`; };
     return `<div class="bar"><h1>Quỹ</h1><button class="btn" data-do="audit">Kiểm quỹ</button><button class="btn" data-do="earn">＋ Thu</button><button class="btn p" data-do="spend">＋ Chi</button></div>
     <div class="stats">${stat("Trong quỹ", vnd(f.total))}${stat("Trong đó tiền cọc", vnd(f.held))}${stat("Được dùng", vnd(f.free), f.free < 0 ? "bad" : "good")}</div>
     <h2>Trả hằng tháng, tháng ${mon(m)}</h2><div class="bar">${MONTHLY.map(([c, a]) => { const done = D.ledger.some(l => l.category === c && (l.months || "").split(",").includes(m)); return `<button class="btn" data-monthly="${c}">${done ? "✓ " : ""}${c} ${vnd(a)}</button>`; }).join("")}</div>
-    <h2>Lịch sử</h2>${CLOUD ? CLOUD.bookLine() : ""}<div class="bar"><select data-f="fm" aria-label="Tháng">${opts([["", "Mọi tháng"], ...months.map(m => [m, "Tháng " + mon(m)])], F.fm)}</select><select data-f="fc" aria-label="Loại">${opts([["", "Mọi loại"], ["Chuyến", "Chuyến"], ...CATS.map(c => [c, c])], F.fc)}</select><span class="mut">Cộng: ${vnd(r.reduce((s, x) => s + x.amount, 0))}</span></div>
-    ${list(r.map(x => `<button class="row" ${x.attr}><span class="c">${x.date.slice(8)}/${x.date.slice(5, 7)}</span><span>${esc(x.title)}<small>${esc(x.sub || "")}</small></span><span class="m ${x.amount < 0 ? "bad" : "good"}">${x.amount > 0 ? "+" : ""}${vnd(x.amount)}</span></button>`), "Không có khoản nào")}`;
+    <h2>Lịch sử</h2>${CLOUD ? CLOUD.bookLine() : ""}<div class="bar"><select data-f="fc" aria-label="Loại">${opts([["", "Mọi loại"], ["Chuyến", "Chuyến"], ...CATS.map(c => [c, c])], F.fc)}</select><span class="mut">Cộng: ${vnd(r.reduce((s, x) => s + x.amount, 0))}</span></div>
+    ${r.length ? months.map(group).join("") : list([], "Không có khoản nào")}`;
   },
   report() {
     const m = Calc.months(D.trips, D.ledger), S = k => m.reduce((s, x) => s + k(x), 0), cat = c => x => x.cats[c] || 0;
     const cols = [["Chuyến", x => x.trips, 1], ["Doanh thu", x => x.revenue], ["Chi phí xe", x => x.cost - cat("Trả nợ mua xe")(x)], ["Trả nợ", cat("Trả nợ mua xe")], ["Còn lại", x => x.profit], ["Tiền bãi", cat("Tiền bãi")], [HELPER.replace(/^Trả /, ""), cat(HELPER)], ["Sạc", cat("Phí sạc")], ["Bảo dưỡng, sửa", x => cat("Bảo dưỡng")(x) + cat("Sửa chữa")(x)], ["Khác", x => cat("Giao xe")(x) + cat("Bảo hiểm")(x) + cat("Khác")(x)]];
     const cell = (v, raw) => `<td class="${!raw && v < 0 ? "bad" : ""}">${raw ? v : v ? dots(v) : "–"}</td>`;
     return `<div class="bar"><h1>Báo cáo</h1></div><div class="stats">${stat("Tổng doanh thu", vnd(S(x => x.revenue)))}${stat("Chi phí xe", vnd(S(x => x.cost) - S(cat("Trả nợ mua xe"))))}${stat("Đã trả nợ mua xe", vnd(-S(cat("Trả nợ mua xe"))))}${stat("Còn lại", vnd(S(x => x.profit)), S(x => x.profit) < 0 ? "bad" : "good")}</div>
-    <h2>Theo tháng</h2><div class="list scroll"><table><tr><th>Tháng</th>${cols.map(c => `<th>${c[0]}</th>`).join("")}</tr>${m.map(x => `<tr><td>${mon(x.month)}</td>${cols.map(c => cell(c[1](x), c[2])).join("")}</tr>`).join("")}<tr class="sum"><td>Cộng</td>${cols.map(c => cell(S(c[1]), c[2])).join("")}</tr></table></div>
+    <h2>Theo tháng</h2><div class="phone">${m.map((x, i) => { const key = "r" + x.month, kv = (l, v, c = "") => `<div class="kv ${c}"><span>${l}</span><b class="${v < 0 ? "bad" : ""}">${v ? vnd(v) : "–"}</b></div>`; return `<details class="mo" data-k="${key}"${F.mopen[key] ?? !i ? " open" : ""}><summary><span><b>Tháng ${mon(x.month)}</b><small>${x.trips} chuyến · thu ${vnd(x.revenue)}</small></span><span class="m"><small>Còn lại</small><b class="${x.profit < 0 ? "bad" : "good"}">${vnd(x.profit)}</b></span></summary><div class="in2">${kv("Doanh thu", x.revenue)}${cols.slice(5).filter(c => c[1](x)).map(c => kv(c[0], c[1](x))).join("")}${kv("Cộng chi phí xe", cols[2][1](x), "t")}${cols[3][1](x) ? kv("Trả nợ mua xe", cols[3][1](x)) : ""}${kv("Còn lại", x.profit, "t")}</div></details>`; }).join("")}</div><div class="list scroll wide"><table><tr><th>Tháng</th>${cols.map(c => `<th>${c[0]}</th>`).join("")}</tr>${m.map(x => `<tr><td>${mon(x.month)}</td>${cols.map(c => cell(c[1](x), c[2])).join("")}</tr>`).join("")}<tr class="sum"><td>Cộng</td>${cols.map(c => cell(S(c[1]), c[2])).join("")}</tr></table></div>
     <h2>Tiền sạc</h2><div class="stats">${stat("Khách đã trả", vnd(S(x => x.chargeIn)))}${stat("Đã trả hãng sạc", vnd(-S(cat("Phí sạc"))))}${stat("Chênh lệch", vnd(S(x => x.chargeIn) + S(cat("Phí sạc"))))}</div>
     <p class="mut">Chuyến tính vào tháng nhận xe. Chi cá nhân và Điều chỉnh (${vnd(S(x => x.other))}) làm giảm quỹ nhưng không tính là chi phí xe.</p>`;
   }
@@ -167,6 +196,7 @@ function draw() {
 let day = today();
 function tick() {
   const s = vnNow(), d = s.slice(0, 10); $("#clock").innerHTML = `<span>${wd(d)}, ${dm(d).slice(0, 5)}</span><b>${s.slice(11, 16)}</b><span>UTC+7</span>`;
+  if (view === "home" && $("#jobs") && s.slice(0, 16) !== tick.at) { tick.at = s.slice(0, 16); const h = jobs(); if (h !== tick.html) { tick.html = h; $("#jobs").innerHTML = h; } }
   if (d !== day && D.trips.length && !document.querySelector("dialog[open]") && !/^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement.tagName)) { day = d; draw(); }        // a new day: refresh dates and warnings
 }
 tick(); setInterval(tick, 1000); document.addEventListener("visibilitychange", tick);
@@ -178,35 +208,41 @@ const LIVE = t => t.status !== "xong" && t.status !== "huy", depL = (src, st) =>
 const money = (k, l, v) => `<label>${l}<input name="${k}" data-money inputmode="numeric" value="${v == null ? "" : dots(v)}"></label>`;
 const text = (k, l, v, x = "") => `<label class="${x.includes("wide") ? "w" : ""}">${l}<input name="${k}" value="${esc(v)}" ${x.replace("wide", "")}></label>`;
 const pick = (k, l, a, v) => `<label>${l}<select name="${k}">${opts(a, v)}</select></label>`;
+const mayClose = () => { const f = $("#dlg").open && $("#dlg form"); return !f || !f.dirty || !f.querySelector("footer") || (CLOUD && CLOUD.viewOnly()) || confirm("Bạn chưa lưu. Bỏ những gì vừa nhập?"); };
+addEventListener("beforeunload", e => { const f = $("#dlg").open && $("#dlg form"); if (f && f.dirty && f.querySelector("footer")) e.preventDefault(); });
 function form(title, body, foot, onsave) {
   const d = $("#dlg"); d.innerHTML = `<form method="dialog"><header><h1>${esc(title)}</h1><button type="button" class="btn" data-x>Đóng</button></header>${body}<footer>${foot || ""}<button class="btn p">Lưu</button></footer></form>`;
-  const f = d.querySelector("form"); d.querySelector("[data-x]").onclick = () => d.close();
+  const f = d.querySelector("form"); f.snap = D; f.dirty = false; f.addEventListener("input", e => { if (e.target.name !== "src") f.dirty = true; }); d.querySelector("[data-x]").onclick = () => { if (mayClose()) d.close(); };
+  f.addEventListener("invalid", e => { const x = e.target.closest("details"); if (x) x.open = true; }, true);
   f.addEventListener("input", e => { if (e.target.dataset.money != null) { const v = e.target.value.replace(/\D/g, ""); e.target.value = v ? dots(+v) : ""; } });
   f.onsubmit = async e => { e.preventDefault(); if (f.classList.contains("busy")) return; const b = f.querySelector(".btn.p"), was = b.textContent, body = [...f.children].filter(x => x.tagName !== "FOOTER"), hold = on => { f.classList.toggle("busy", on); f.querySelectorAll("footer .btn").forEach(x => x.disabled = on); body.forEach(x => x.inert = on); b.classList.toggle("wait", on); b.textContent = on ? "Đang lưu…" : was; };
     last = ""; const o = read(f); hold(true); try { const r = await onsave(o); if (r !== false) { d.close(); await load(); toast("✓ Đã lưu"); if (typeof r === "function") r(); else if (last) { const e = $("#main " + last); if (e) e.classList.add("new"); } } } catch (x) { toast("Lỗi: " + x.message); } hold(false); };
-  d.oncancel = e => { if (f.classList.contains("busy")) e.preventDefault(); };
+  d.oncancel = e => { if (e.target === d && (f.classList.contains("busy") || !mayClose())) e.preventDefault(); };
   if (CLOUD && CLOUD.viewOnly()) f.querySelectorAll("input,select,textarea").forEach(e => e.disabled = true);
   if (!d.open) d.showModal(); d.scrollTop = 0; return f;
 }
 const read = f => { const o = {}; for (const e of f.elements) if (e.name && e.type !== "radio") o[e.name] = e.dataset.money != null ? (e.value ? +e.value.replace(/\D/g, "") : null) : e.value.trim(); return o; };
 
+const more = (id, l, body, open) => `<details class="more" id="${id}"${open ? " open" : ""}><summary>${l}</summary>${body}</details>`;
 function tripForm(t, x = {}) {
   const isNew = !t.id, next = nextCode(), was = isNew ? "" : t.status; if (isNew) { t = { source: "mioto", ...t }; t.status = t.source === "mioto" ? "coc" : "moi"; t.code = t.status === "moi" ? "" : next; }
-  const names = [...D.customers].sort((a, b) => a.name.localeCompare(b.name, "vi"));
+  const names = [...D.customers].sort((a, b) => a.name.localeCompare(b.name, "vi")), pf = ([k, l, a]) => text("c_" + k, l, (t.profile || {})[k], a);
   const f = form(isNew ? "Chuyến mới" : `Chuyến ${t.code ?? ""} ${who(t.customer_id).name}`, `<div id="warn"></div>${(x.warn || []).map(w => `<div class="warn">${esc(w)}</div>`).join("")}${x.info ? `<div class="note">${esc(x.info)}</div>` : ""}
-  <div class="g">${pick("customer_id", "Khách", [["", "Khách mới…"], ...names.map(c => [c.id, c.name + (c.phone ? " · " + c.phone : "")])], t.customer_id)}${text("code", "Mã chuyến", t.code ?? "", 'inputmode="numeric" pattern="[0-9]*"')}${pick("status", "Trạng thái", Object.entries(ST), t.status)}${pick("source", "Đặt qua", [["mioto", "Mioto"], ["truc tiep", "Trực tiếp"]], t.source)}</div>
-  <div id="nn"><h2>Khách mới</h2><div class="g">${PERSON.map(([k, l, a]) => text("c_" + k, l, (t.profile || {})[k], a)).join("")}</div></div>
-  <h2>Thời gian</h2><div class="g">${text("start", "Ngày nhận", t.start, 'type="date"')}${text("start_time", "Giờ nhận", t.start_time, 'type="time"')}${text("end", "Ngày trả", t.end, 'type="date"')}${text("end_time", "Giờ trả", t.end_time, 'type="time"')}${text("days", "Số ngày thuê", t.days ?? "", 'inputmode="numeric" pattern="[0-9]*"')}${text("delivery", "Địa chỉ giao xe", t.delivery)}</div>
-  <h2>Tiền thuê</h2><div class="g">${money("unit_price", "Đơn giá/ngày", t.unit_price)}${money("total", "Thành tiền", t.total)}${money("deposit", "Giữ chỗ", t.deposit)}<label id="dd">Ngày nhận cọc<input name="deposit_date" type="date" value="${esc(t.deposit_date)}"></label>${money("collect", "Thu khách khi nhận xe", t.collect)}${money("wallet", "Ví Mioto", t.wallet)}${money("surcharge", "Phụ thu giao sớm/trả muộn", t.surcharge)}${money("discount", "Giảm giá", t.discount)}</div>
-  <h2>Khi trả xe</h2><div class="g">${money("odo_start", "ODO nhận", t.odo_start)}${money("odo_end", "ODO trả", t.odo_end)}${money("charge", "Phí sạc thu khách", t.charge)}${money("over_fee", "Phí vượt giới hạn km", t.over_fee)}${money("paid_start", "Tiền thuê đã thu khi giao xe (trống = thu đủ)", t.paid_start)}</div><p class="mut" id="km"></p>
+  <div class="g">${pick("customer_id", "Khách", [["", "Khách mới…"], ...names.map(c => [c.id, c.name + (c.phone ? " · " + c.phone : "")])], t.customer_id)}${pick("source", "Đặt qua", [["mioto", "Mioto"], ["truc tiep", "Trực tiếp"]], t.source)}${isNew ? "" : pick("status", "Trạng thái", Object.entries(ST), t.status)}</div>
+  <div id="nn"><h2>Khách mới</h2><div class="g">${PERSON.slice(0, 2).map(pf).join("")}</div>${more("dp", "Giấy tờ, địa chỉ", `<div class="g">${PERSON.slice(2).map(pf).join("")}</div>`, x.photos)}</div>
+  <h2>Thời gian</h2><div class="g two2">${text("start", "Ngày nhận", t.start, 'type="date"')}${text("start_time", "Giờ nhận", t.start_time, 'type="time"')}${text("end", "Ngày trả", t.end, 'type="date"')}${text("end_time", "Giờ trả", t.end_time, 'type="time"')}</div><div class="g" style="margin-top:10px">${text("days", "Số ngày thuê", t.days ?? "", 'inputmode="numeric" pattern="[0-9]*"')}${text("delivery", "Địa chỉ giao xe (trống = chỗ mặc định)", t.delivery)}</div>
+  <h2>Tiền thuê</h2><div class="g">${money("unit_price", "Đơn giá/ngày", t.unit_price)}${money("total", "Thành tiền", t.total)}${money("deposit", "Giữ chỗ", t.deposit)}<label id="dd">Ngày nhận cọc<input name="deposit_date" type="date" value="${esc(t.deposit_date)}"></label>${money("collect", "Thu khách khi nhận xe", t.collect)}${money("wallet", "Ví Mioto", t.wallet)}</div>
   <div id="cx"><h2>Khi huỷ</h2><div class="g">${money("kept", "Tiền giữ lại (0 = hoàn hết)", t.kept)}${text("cancel_date", "Ngày huỷ", t.cancel_date, 'type="date"')}</div></div>
-  <h2>Ghi chú</h2><textarea name="note" rows="3" aria-label="Ghi chú">${esc(t.note)}</textarea><div class="stats" style="margin-top:12px" id="calc"></div>`,
+  ${more("dr", "Giao xe, trả xe", `<div class="g">${money("odo_start", "ODO nhận", t.odo_start)}${money("odo_end", "ODO trả", t.odo_end)}${money("charge", "Phí sạc thu khách", t.charge)}${money("over_fee", "Phí vượt giới hạn km", t.over_fee)}${money("paid_start", "Tiền thuê đã thu khi giao xe (trống = thu đủ)", t.paid_start)}</div><p class="mut" id="km"></p>`, t.status === "xong" || t.status === "thue")}
+  ${more("dk", "Phụ thu, giảm giá, mã chuyến, ghi chú", `<div class="g">${money("surcharge", "Phụ thu giao sớm/trả muộn", t.surcharge)}${money("discount", "Giảm giá", t.discount)}${text("code", "Mã chuyến", t.code ?? "", 'inputmode="numeric" pattern="[0-9]*"')}${isNew ? pick("status", "Trạng thái", Object.entries(ST), t.status) : ""}</div><label class="lab" style="margin-top:10px">Ghi chú<textarea name="note" rows="3">${esc(t.note)}</textarea></label>`, t.note || t.surcharge || t.discount)}
+  <div class="stats" style="margin-top:14px" id="calc"></div>`,
   isNew ? "" : `<button type="button" class="btn d" data-del>Xoá</button>${t.folder && !CLOUD ? '<button type="button" class="btn" data-open>Mở thư mục</button>' : ""}<button type="button" class="btn" data-who>Xem khách</button>`,
   async o => {
-    const b = o.odo_start && o.odo_end && o.odo_end < o.odo_start ? "ODO trả nhỏ hơn ODO nhận" : !o.customer_id && !o.c_name ? "Cần chọn khách hoặc nhập tên khách mới" : o.status !== "moi" && !o.start && !o.deposit_date ? "Cần có ngày nhận hoặc ngày nhận cọc" : o.start && o.end && o.end < o.start ? "Ngày trả trước ngày nhận" : o.code && D.trips.some(x => x.id !== t.id && x.code === +o.code) ? `Mã chuyến ${o.code} đã có` : "";
+    const b = !o.customer_id && !o.c_name ? "Cần chọn khách hoặc nhập tên khách mới" : o.status !== "moi" && !o.start && !o.deposit_date ? "Cần có ngày nhận hoặc ngày nhận cọc" : o.code && D.trips.some(x => x.id !== t.id && x.code === +o.code) ? `Mã chuyến ${o.code} đã có` : "";
     if (b) { toast(b); return false; }
     const p = {}; for (const [k] of PERSON) { p[k] = o["c_" + k]; delete o["c_" + k]; }
     const dup = !o.customer_id && p.id_no && D.customers.find(c => c.id_no === p.id_no); if (dup) { toast(`Số CCCD này đã có: ${dup.name}. Hãy chọn khách đó ở ô Khách.`); return false; }
+    if (!passed(Calc.checkTrip(o, isNew ? {} : f.snap.trips.find(y => y.id === t.id) || {}, D.trips), o.customer_id ? { bad: [], ask: [] } : Calc.checkPerson(p, {}, D.customers, today()), clashes(o, isNew ? {} : t))) return false;
     const person = !o.customer_id ? p : x.fill && +o.customer_id === x.fill.id ? x.fill : undefined;
     if (o.source === "mioto" && o.status === "moi") o.status = "coc";
     if (o.status === "moi" || (was === "moi" && o.status === "huy")) o.deposit_date = null; if (was === "moi" && o.status === "huy") o.deposit = null;
@@ -214,30 +250,31 @@ function tripForm(t, x = {}) {
     const row = await save("trips", { ...o, id: t.id }, person); t.id = row.id;
     return () => { go("trip/" + row.id); sendLater(row.id, x.photos); };
   });
-  let typed = t.charge != null;
+  let typed = t.charge != null, typedD = t.days != null && t.days !== "";
   const upd = e => {
     if (e && e.target.name === "charge") typed = !!f.charge.value;
+    if (e && e.target.name === "days") typedD = !!f.days.value; if (e && !typedD && /^(start|end)$/.test(e.target.name)) f.days.value = Calc.daysFor(read(f)) ?? "";
     if (e && /^(total|deposit)$/.test(e.target.name)) { const o = read(f); if (o.total != null) f.collect.value = dots(Math.max(0, o.total - n(o.deposit))); }
     if (isNew && e && e.target.name === "source") f.status.value = f.source.value === "mioto" ? "coc" : "moi";
     if (isNew && e && /^(source|status)$/.test(e.target.name) && (!f.code.value || +f.code.value === next)) f.code.value = f.status.value === "moi" ? "" : next;
     let o = read(f); if (!typed && Calc.chargeFor(o) != null) { f.charge.value = dots(Calc.chargeFor(o)); o = read(f); }
     if (e && e.target.name === "status" && o.status === "huy" && !o.cancel_date) f.cancel_date.value = today();
     const km = o.odo_end - o.odo_start; $("#km").textContent = o.odo_start && o.odo_end ? (km < 0 ? "⚠︎ ODO trả nhỏ hơn ODO nhận" : `${dots(km)} km × 600đ = ${vnd(km * 600)}`) : "";
-    $("#nn").style.display = o.customer_id ? "none" : ""; $("#cx").style.display = o.status === "huy" ? "" : "none";
+    $("#nn").style.display = o.customer_id ? "none" : ""; $("#cx").style.display = o.status === "huy" ? "" : "none"; if (e && e.target.name === "status" && (o.status === "xong" || o.status === "thue")) $("#dr").open = true;
     f.wallet.parentElement.style.display = o.source === "mioto" ? "" : "none"; f.deposit.parentElement.firstChild.data = depL(o.source, o.status); $("#dd").style.display = o.source === "mioto" || o.status === "moi" ? "none" : "";
     $("#calc").innerHTML = stat("Thu khi nhận xe", vnd(Calc.pickup(o))) + stat("Thu nhập", vnd(Calc.income(o))) + stat("Phí sạc", vnd(o.charge)) + stat(o.status === "xong" ? "Doanh thu" : "Doanh thu dự kiến", vnd(Calc.full(o)));
     const ov = o.status === "xong" ? [] : Calc.overlaps({ ...o, id: t.id }, D.trips); $("#warn").innerHTML = ov.map(x => `<div class="warn">Trùng lịch với ${esc(who(x.customer_id).name)} (${ST[x.status]}): ${dm(x.start)} → ${dm(x.end)}</div>`).join("");
   };
   f.addEventListener("input", upd); upd();
   const on = (s, fn) => { const b = f.querySelector(s); if (b) b.onclick = fn; };
-  on("[data-del]", () => remove("trips", t.id, "chuyến")); on("[data-open]", () => api("/api/open", { id: t.id }).catch(x => toast(x.message))); on("[data-who]", () => personForm(who(t.customer_id)));
+  on("[data-del]", () => remove("trips", t.id, "chuyến")); on("[data-open]", () => api("/api/open", { id: t.id }).catch(x => toast(x.message))); on("[data-who]", () => mayClose() && personForm(who(t.customer_id))); if (x.photos) f.dirty = true;
 }
 function personForm(c) {
   const ts = D.trips.filter(t => t.customer_id === c.id && c.id).sort(byStart), S = k => ts.reduce((s, t) => s + k(t), 0);
   const f = form(c.id ? c.name : "Khách mới", `${c.id ? `<div class="stats">${stat("Số chuyến", ts.length)}${stat("Khách đã trả", vnd(S(Calc.paid)))}${stat("Doanh thu", vnd(S(Calc.revenue)))}</div><h2>Các chuyến</h2>${list(ts.map(tripRow), "Chưa có chuyến")}<h2>Thông tin</h2>` : ""}
   <div class="g">${text("name", "Họ tên", c.name, "required")}${text("phone", "SĐT", c.phone, 'inputmode="tel"')}${text("id_no", "Số CCCD", c.id_no, 'inputmode="numeric"')}${text("id_date", "Ngày cấp CCCD", c.id_date, 'placeholder="dd/mm/yyyy"')}${text("dob", "Ngày sinh", c.dob, 'placeholder="dd/mm/yyyy"')}${text("lic_no", "Số GPLX", c.lic_no, 'inputmode="numeric"')}${text("lic_date", "Ngày cấp GPLX", c.lic_date, 'placeholder="dd/mm/yyyy"')}${text("lic_class", "Hạng", c.lic_class)}${text("address", "Địa chỉ thường trú", c.address, "wide")}${text("contact", "Địa chỉ liên lạc", c.contact, "wide")}${text("note", "Ghi chú", c.note, "wide")}</div>`,
   c.id && !ts.length ? '<button type="button" class="btn d" data-del>Xoá</button>' : "", async o => {
-    const dup = o.id_no && D.customers.find(x => x.id !== c.id && x.id_no === o.id_no); if (dup) { toast("Số CCCD này đã có: " + dup.name); return false; } await save("customers", { ...o, id: c.id }); });
+    const dup = o.id_no && D.customers.find(x => x.id !== c.id && x.id_no === o.id_no); if (dup) { toast("Số CCCD này đã có: " + dup.name); return false; } if (!passed(Calc.checkPerson(o, c, D.customers, today()))) return false; await save("customers", { ...o, id: c.id }); });
   const b = f.querySelector("[data-del]"); if (b) b.onclick = () => remove("customers", c.id, "khách");
 }
 function ledForm(l, sign) {
@@ -253,6 +290,14 @@ function audit() {
   const f = form("Kiểm quỹ", `<p>Miotan đang ghi <b>${vnd(total)}</b>. Nhập số tiền thật bạn đang có:</p><div class="g">${money("real", "Số tiền thật", null)}</div><p id="df" class="mut"></p>`, "", async o => {
     if (o.real == null) { toast("Cần nhập số tiền thật"); return false; } if (o.real === total) return; await save("ledger", { date: today(), category: "Điều chỉnh", amount: o.real - total, note: "Kiểm quỹ: số thật " + vnd(o.real) }); });
   f.addEventListener("input", () => { const r = read(f).real; $("#df").textContent = r == null ? "" : r === total ? "Khớp, không cần điều chỉnh." : `Lệch ${r > total ? "+" : ""}${vnd(r - total)}. Bấm Lưu để thêm một dòng Điều chỉnh.`; });
+}
+async function restoreForm() {
+  const f = form("Khôi phục dữ liệu", '<p style="margin-top:0">Đưa chuyến, khách và quỹ về như một ngày trước đó. Ảnh, video và hợp đồng không bị ảnh hưởng.</p><div id="bl"><div class="sk"></div></div>', "", () => false); f.querySelector("footer").remove(); const box = f.querySelector("#bl"), sum = d => `${d.trips.length} chuyến, ${d.customers.length} khách, quỹ ${vnd(Calc.fund(d.trips, d.ledger).total)}`;
+  try { const a = await CLOUD.backups(); box.innerHTML = list(a.map(b => `<button type="button" class="row" data-b="${esc(b.name)}"><span class="c">↺</span><span>${esc(b.label)}</span><span></span></button>`), "Chưa có bản sao lưu nào"); }
+  catch (x) { box.innerHTML = `<div class="warn">${esc(x.message)}</div>`; }
+  box.onclick = async e => { const b = e.target.closest("[data-b]"); if (!b || f.classList.contains("busy")) return; f.classList.add("busy"); try {
+    const d = await wait(CLOUD.peek(b.dataset.b)); if (!confirm(`Khôi phục về «${b.innerText.replace(/↺/g, "").trim()}»?\n\nBản đó: ${sum(d)}\nHiện tại: ${sum(D)}\n\nMọi thay đổi sau đó sẽ mất. Dữ liệu hiện tại được sao lưu trước, nên bạn có thể quay lại.`)) return;
+    await wait(CLOUD.restore(b.dataset.b)); $("#dlg").close(); await load(); toast("✓ Đã khôi phục. Muốn quay lại, mở Khôi phục và chọn bản «Trước khi khôi phục»"); } catch (x) { toast("Lỗi: " + x.message); } finally { f.classList.remove("busy"); } };
 }
 // ---- papers: contract, calendar, message (same code as Photo to Text)
 const PERSON = [["name", "Họ tên", ""], ["phone", "SĐT", 'inputmode="tel"'], ["id_no", "Số CCCD", 'inputmode="numeric"'], ["id_date", "Ngày cấp CCCD", 'placeholder="dd/mm/yyyy"'], ["dob", "Ngày sinh", 'placeholder="dd/mm/yyyy"'], ["lic_no", "Số GPLX", 'inputmode="numeric"'], ["lic_date", "Ngày cấp GPLX", 'placeholder="dd/mm/yyyy"'], ["lic_class", "Hạng", ""], ["address", "Địa chỉ thường trú", "wide"], ["contact", "Địa chỉ liên lạc", "wide"]];
@@ -316,16 +361,17 @@ function docForm(t, ps = [], p = {}, warn = []) {
   const now = who(t.customer_id), old = D.customers.find(c => (p.id_no && c.id_no === p.id_no) || (p.lic_no && c.lic_no === p.lic_no)), c = old || now, moved = old && old.id !== t.customer_id;
   const diff = PERSON.filter(([k]) => p[k] && c[k] && p[k] !== c[k]); if (diff.length) warn.push(`Ảnh khác với hồ sơ đang lưu (${old ? "giữ theo hồ sơ" : "đã điền theo ảnh"}): ` + diff.map(([k, l]) => `${l} trong ảnh ${p[k]}, hồ sơ ${c[k]}`).join("; "));
   const f = form("Giấy tờ khách", `${warn.map(w => `<div class="warn">${esc(w)}</div>`).join("")}${ps.length ? `<div class="note">${moved ? `Đây là khách cũ: <b>${esc(old.name)}</b>. Chuyến này sẽ chuyển sang hồ sơ đó. ` : ""}Đã điền từ ảnh. Kiểm tra lại rồi bấm Lưu. Ảnh được lưu cùng chuyến.</div>` : `<div class="links" style="margin-bottom:12px"><label class="btn pick">Đọc từ ảnh CCCD, GPLX<input type="file" id="df" accept="image/*" multiple aria-label="Đọc từ ảnh CCCD, GPLX"></label></div>`}<div class="g">${PERSON.map(([k, l, a]) => text(k, l, old ? c[k] || p[k] : p[k] || c[k], a)).join("")}</div>`, "", async o => {
-    if (!o.name) { toast("Cần có họ tên"); return false; } const dup = o.id_no && D.customers.find(x => x.id !== c.id && x.id_no === o.id_no); if (dup) { toast("Số CCCD này đã có: " + dup.name); return false; }
+    if (!o.name) { toast("Cần có họ tên"); return false; } const dup = o.id_no && D.customers.find(x => x.id !== c.id && x.id_no === o.id_no); if (dup) { toast("Số CCCD này đã có: " + dup.name); return false; } if (!passed(Calc.checkPerson(o, c, D.customers, today()))) return false;
     await save("customers", { ...o, id: c.id }); if (moved) await save("trips", { id: t.id, customer_id: c.id });
     return () => sendLater(t.id, ps); });
-  const i = f.querySelector("#df"); if (i) i.onchange = () => i.files.length && readPhotos([...i.files], t);
+  if (ps.length) f.dirty = true; const i = f.querySelector("#df"); if (i) i.onchange = () => i.files.length && readPhotos([...i.files], t);
 }
 const nextCode = () => Math.max(0, ...D.trips.map(x => n(x.code))) + 1;
 function takeDeposit(t) {
   const ov = Calc.overlaps(t, D.trips), f = form("Nhận cọc", `${t.contract_at ? "" : '<div class="warn">Chưa tạo hợp đồng cho chuyến này trong Miotan.</div>'}${ov.map(x => `<div class="warn">Trùng lịch với ${esc(who(x.customer_id).name)} (${ST[x.status]}): ${dm(x.start)} → ${dm(x.end)}</div>`).join("")}<div class="g">${money("deposit", "Tiền cọc đã nhận", t.deposit)}${text("deposit_date", "Ngày nhận", today(), 'type="date" required')}${text("code", "Mã chuyến", t.code ?? nextCode(), 'inputmode="numeric" pattern="[0-9]*"')}</div><p class="mut" id="dp"></p>`, "", async o => {
     if (!o.deposit) { toast("Cần nhập số tiền cọc"); return false; } if (t.total && o.deposit > t.total) { toast("Tiền cọc lớn hơn thành tiền"); return false; }
     if (o.code && D.trips.some(x => x.id !== t.id && x.code === +o.code)) { toast(`Mã chuyến ${o.code} đã có`); return false; }
+    if (!passed(clashes({ ...t, status: "coc" }, t))) return false;
     await save("trips", { ...o, ...(t.total ? { collect: t.total - o.deposit } : {}), id: t.id, status: "coc" }); });
   f.querySelector("footer .btn.p").textContent = "Xác nhận đã nhận cọc"; const upd = () => { const d = n(read(f).deposit); $("#dp").textContent = t.total ? `Còn thu khi nhận xe: ${vnd(t.total - d + n(t.surcharge) - n(t.discount))}` : ""; }; f.addEventListener("input", upd); upd();
 }
@@ -337,6 +383,7 @@ function handOver(t) {
     const all = Calc.pickup({ ...t, ...o }), got = n(o.paid_start), later = (f.querySelector("[name=later]:checked") || {}).value; 
     if (got > all) { toast(`Số thu lớn hơn tiền thuê ${vnd(all)}. Nếu có thu thêm, nhập vào Phụ thu.`); return false; }
     if (got < all && !later) { toast("Chọn cách thu phần còn lại"); return false; }
+    if (!passed(Calc.checkTrip(o, t, D.trips))) return false;
     await save("trips", { ...o, paid_start: got, ...(got < all && later === "no" ? { discount: n(t.discount) + all - got } : {}), id: t.id, status: "thue" }); });
   f.querySelector("footer .btn.p").textContent = "Xác nhận giao xe"; let typed = false;
   const upd = e => { if (e && e.target.name === "paid_start") typed = true; const o = read(f), all = Calc.pickup({ ...t, ...o }); if (!typed) { f.paid_start.value = dots(all); o.paid_start = all; }
@@ -366,6 +413,7 @@ function bill(t) {
     if (end && Calc.overKm(x) && !over) { toast("Chọn có thu phí vượt giới hạn hay không"); $("#ov").scrollIntoView({ block: "center" }); return false; }
     if (!Calc.overKm(x) || over !== "yes") o.over_fee = null;
     if (Calc.left({ ...x, paid_start: paid }) < 0) { toast("Phụ thu thấp hơn số đã thu khi giao xe"); return false; }
+    if (!passed(Calc.checkTrip(o, t, D.trips))) return false;
     await save("trips", { ...o, paid_start: paid, etc_list: etc.trips.length || etc.missing.length ? JSON.stringify(etc) : null, id: t.id, ...(end ? { status: "xong" } : {}) });
   };
   const upd = e => {
@@ -407,6 +455,7 @@ function newTrip() {
   f.ondragover = e => { e.preventDefault(); two.classList.add("over"); }; f.ondragleave = () => two.classList.remove("over"); f.ondrop = e => { e.preventDefault(); two.classList.remove("over"); go(e.dataTransfer.files); };
   newTrip.paste = e => { if (f.isConnected && $("#dlg").open && e.clipboardData.files.length) { e.preventDefault(); go(e.clipboardData.files); } };
 }
+document.addEventListener("toggle", e => { const k = e.target.dataset && e.target.dataset.k; if (k && e.target.isConnected) F.mopen[k] = e.target.open; }, true);
 document.addEventListener("paste", e => newTrip.paste && newTrip.paste(e));
 ["dragover", "drop"].forEach(k => addEventListener(k, e => e.preventDefault()));   // a photo dropped beside the box must not replace the page
 async function readPhotos(files, into, src) {
@@ -452,7 +501,7 @@ const DO = { newtrip: newTrip, spend: () => ledForm({}, -1), earn: () => ledForm
 document.addEventListener("click", e => {
   const b = e.target.closest("button"); if (!b) return; const d = b.dataset;
   if (d.v) go(d.v); else if (d.tab) { F.tab = d.tab; draw(); } else if (d.media) viewer(+d.media); else if (d.edit) tripForm(D.trips.find(t => t.id === +d.edit)); else if (d.step) step(D.trips.find(t => t.id === +view.split("/")[1]), d.step);
-  else if (d.retry || d.drop) { const i = UP.findIndex(u => u.id === +(d.retry || d.drop)); if (i < 0) return; if (d.retry) { UP[i].error = ""; UP[i].p = 0; pump(); } else UP.splice(i, 1); draw(); } else if (d.do) DO[d.do](); else if (d.trip) { $("#dlg").close(); const t = D.trips.find(t => t.id === +d.trip); if (t) F.tab = LIVE(t) ? "now" : "old"; go("trip/" + d.trip); } else if (d.person) personForm(who(+d.person)); else if (d.led) ledForm(D.ledger.find(l => l.id === +d.led));
+  else if (d.retry || d.drop) { const i = UP.findIndex(u => u.id === +(d.retry || d.drop)); if (i < 0) return; if (d.retry) { UP[i].error = ""; UP[i].p = 0; pump(); } else UP.splice(i, 1); draw(); } else if (d.do) DO[d.do](); else if (d.trip) { if (!mayClose()) return; $("#dlg").close(); const t = D.trips.find(t => t.id === +d.trip); if (t) F.tab = LIVE(t) ? "now" : "old"; go("trip/" + d.trip); } else if (d.person) personForm(who(+d.person)); else if (d.led) ledForm(D.ledger.find(l => l.id === +d.led));
   else if (d.monthly) ledForm({ category: d.monthly, amount: -MONTHLY.find(m => m[0] === d.monthly)[1], months: today().slice(0, 7) }, -1);
 });
 document.addEventListener("click", e => { const b = e.target.closest("#dlg .row"); if (b) e.preventDefault(); }, true);

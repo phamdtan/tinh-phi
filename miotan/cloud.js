@@ -44,7 +44,7 @@ var Cloud = (function () {
       d.oncancel = e => e.preventDefault(); d.onclose = () => { if (d.isConnected) d.showModal(); }; d.showModal();
     });
   }
-  const LOCKED = '[data-do="newtrip"],[data-do="spend"],[data-do="earn"],[data-do="audit"],[data-do="newperson"],[data-edit],[data-step],[data-monthly],[data-act],[data-retry],[data-drop],[data-del],.pick,#view [data-r],#dlg footer .btn.p';
+  const LOCKED = '[data-cloud="backup"],[data-do="newtrip"],[data-do="spend"],[data-do="earn"],[data-do="audit"],[data-do="newperson"],[data-edit],[data-step],[data-monthly],[data-act],[data-retry],[data-drop],[data-del],.pick,#view [data-r],#dlg footer .btn.p';
   addEventListener("click", e => { if (role === "view" && e.target.closest(LOCKED)) { e.preventDefault(); e.stopImmediatePropagation(); toast(VIEW); } }, true);
   // Apply one change to the newest copy. If another device saved in between, take its copy and apply the change again.
   const change = fn => role !== "full" ? Promise.reject(Error(VIEW)) : chain = chain.catch(() => {}).then(async () => {
@@ -75,9 +75,24 @@ var Cloud = (function () {
     catch (e) { if (e.status === 404) bookLater(0); }
   }
   const backup = async (d, day) => { for (let i = 0; i < 5; i++) try { await OneDrive.write(`Backup/miotan-${day}.json`, d); return prune(); } catch (e) { console.warn("backup", e.message); await new Promise(r => setTimeout(r, 3000 * 2 ** i)); } };      // the copy from before today's first change
+  // ---- going back to an earlier day. Today's data is kept in its own backup first, so this can be undone the same way.
+  async function backups() { return (await OneDrive.list("Backup")).filter(f => /^(miotan|truoc-khoi-phuc)-[\d-]+\.json$/.test(f.name)).map(f => { const m = f.name.match(/(\d{4})-(\d\d)-(\d\d)(?:-(\d\d)(\d\d))?/), safe = f.name[0] === "t"; return { name: f.name, key: m[0], label: safe ? `Trước khi khôi phục, ${m[4]}:${m[5]} ngày ${m[3]}/${m[2]}/${m[1]}` : `Đầu ngày ${m[3]}/${m[2]}/${m[1]}` }; }).sort((a, b) => a.key < b.key ? 1 : -1); }
+  async function peek(name) { const d = await OneDrive.read("Backup/" + name); for (const t in COLS) if (!Array.isArray(d[t])) throw Error("Bản sao lưu bị hỏng"); return Object.fromEntries(Object.keys(COLS).map(t => [t, d[t].filter(r => !r.deleted)])); }
+  async function restore(name) {
+    if (role !== "full") throw Error(VIEW); const old = await OneDrive.read("Backup/" + name); for (const t in COLS) if (!Array.isArray(old[t])) throw Error("Bản sao lưu bị hỏng");
+    await chain.catch(() => {}); await pull(); const s = stamp(); await OneDrive.write(`Backup/truoc-khoi-phuc-${s.slice(0, 10)}-${s.slice(11, 13)}${s.slice(14, 16)}.json`, data);
+    await change(d => { const now = structuredClone({ trips: d.trips, media: d.media }); for (const t of ["customers", "trips", "ledger"]) d[t] = structuredClone(old[t]);
+      for (const t of d.trips) { const n = now.trips.find(x => x.id === t.id); if (n && n.media_dir) t.media_dir = n.media_dir; }          // folders in OneDrive keep today's names
+      d.media = [...now.media.filter(m => d.trips.some(t => t.id === m.trip_id)), ...old.media.filter(m => !now.media.some(x => x.id === m.id))]; });     // photos and videos are never undone
+    return { ok: true };
+  }
   const prune = async () => { try { const a = (await OneDrive.list("Backup")).filter(f => /^miotan-\d{4}-\d\d-\d\d\.json$/.test(f.name)).sort((a, b) => a.name < b.name ? 1 : -1); for (const f of a.slice(30)) await OneDrive.remove(f.id); } catch {} };
-  function put(d, table, r) {
-    let x = r.id && row(d, table, r.id); if (r.id && !x) throw Object.assign(Error("Không tìm thấy dòng cần sửa"), { status: 400 });
+  // "base" = the values the form was opened with, for the fields being changed. If another device has changed the same field since, stop and let the user choose.
+  function put(d, table, r, base) {
+    const no = (m, x) => Object.assign(Error(m), { status: 400, ...x }), eq = (a, b) => String(a ?? "") === String(b ?? "");
+    let x = r.id && row(d, table, r.id); if (r.id && !x) throw no("Không tìm thấy dòng cần sửa"); if (x && x.deleted) throw no("Mục này đã bị xoá ở máy khác");
+    if (x && base) { const clash = Object.keys(base).filter(k => k in r && !eq(x[k], base[k]) && !eq(x[k], r[k])); if (clash.length) throw no("Máy khác vừa sửa cùng một ô", { clash: clash.map(k => ({ k, theirs: x[k], mine: r[k] })) }); }
+    if (table === "trips" && r.code && (!x || !eq(x.code, r.code)) && d.trips.some(t => !t.deleted && t !== x && t.code === +r.code)) throw no(`Mã chuyến ${r.code} vừa được dùng ở máy khác. Làm mới rồi chọn mã khác`);
     if (!x) { x = { id: Math.max(0, ...d[table].map(y => y.id)) + 1, ...Object.fromEntries(COLS[table].map(k => [k, null])), deleted: 0 }; d[table].push(x); }
     for (const k of COLS[table]) if (k in r) { const v = r[k]; x[k] = v === "" || v == null ? null : INTS.has(k) ? Math.trunc(Number(v)) : String(v); if (Number.isNaN(x[k])) throw Object.assign(Error(`Số không hợp lệ: ${v}`), { status: 400 }); }
     x.updated = stamp(); return { ...x };
@@ -90,8 +105,8 @@ var Cloud = (function () {
     return d.trips.some(x => x.id !== t.id && x.media_dir === s) ? `${s} (${t.id})` : s;
   }
   // With "person", the customer and the trip are saved together, in one request.
-  async function save(table, r, person) {
-    let moves; const out = await change(d => { const c = person && put(d, "customers", person), x = put(d, table, c ? { ...r, customer_id: c.id } : r); moves = [];
+  async function save(table, r, person, base) {
+    let moves; const out = await change(d => { const c = person && put(d, "customers", person), x = put(d, table, c ? { ...r, customer_id: c.id } : r, base); moves = [];
       for (const t of table === "trips" ? d.trips.filter(t => t.id === x.id || (c && t.customer_id === c.id)) : table === "customers" ? d.trips.filter(t => t.customer_id === x.id) : []) if (t.media_dir) { const w = folderName(d, t); if (w !== t.media_dir) { moves.push([t.media_dir, w]); t.media_dir = w; } }
       return x; });
     for (const [a, b] of moves) try { await OneDrive.patch((await OneDrive.info(`${HOME}/${a}`)).id, { name: b }); } catch (e) { console.warn("folder", e.message); }   // files are opened by id, so a missed rename loses nothing
@@ -230,8 +245,8 @@ var Cloud = (function () {
     if (codes() && !locked && away && Date.now() - away > 5 * 60000) { setRole2(); await gate(); draw(); } if (locked || !idle()) return; if (OneDrive.age() > 20) return location.reload();
     try { const it = await OneDrive.info(FILE); if (it.cTag !== tag && idle()) { await chain.catch(() => {}); await pull(); if (idle()) { const y = scrollY; await load(); scrollTo(0, y); } } } catch {}
   });
-  const foot = () => `<p class="mut" style="margin-top:26px">Dữ liệu trong OneDrive, cập nhật lúc ${read}. <button class="btn" data-cloud="again">Làm mới</button> ${codes() ? '<button class="btn" data-cloud="lock">Khoá</button> ' : ""}<button class="btn" data-cloud="out">Đăng xuất</button></p>`;
-  document.addEventListener("click", async e => { const b = e.target.closest("[data-cloud]"); if (!b) return; if (b.dataset.cloud === "lock") { setRole2(); await gate(); return draw(); } if (b.dataset.cloud === "out") { if (!confirm("Đăng xuất Miotan trên máy này? Dữ liệu vẫn còn trong OneDrive.")) return; OneDrive.signOut(); setRole(""); data = null; return login(); } b.disabled = true; try { await pull(); await load(); toast("✓ Đã làm mới"); } catch (x) { toast("Lỗi: " + x.message); b.disabled = false; } });
+  const foot = () => `<p class="mut" style="margin-top:26px">Dữ liệu trong OneDrive, cập nhật lúc ${read}. <button class="btn" data-cloud="again">Làm mới</button> ${codes() ? '<button class="btn" data-cloud="lock">Khoá</button> ' : ""}<button class="btn" data-cloud="backup">Khôi phục</button> <button class="btn" data-cloud="out">Đăng xuất</button></p>`;
+  document.addEventListener("click", async e => { const b = e.target.closest("[data-cloud]"); if (!b) return; if (b.dataset.cloud === "backup") return restoreForm(); if (b.dataset.cloud === "lock") { setRole2(); await gate(); return draw(); } if (b.dataset.cloud === "out") { if (!confirm("Đăng xuất Miotan trên máy này? Dữ liệu vẫn còn trong OneDrive.")) return; OneDrive.signOut(); setRole(""); data = null; return login(); } b.disabled = true; try { await pull(); await load(); toast("✓ Đã làm mới"); } catch (x) { toast("Lỗi: " + x.message); b.disabled = false; } });
 
   // ---- first run: copy everything over from the folder made on the Mac. The data file goes last, so a stopped copy can simply be started again.
   function setup() {
@@ -259,10 +274,10 @@ var Cloud = (function () {
   }
   async function api(path, b) {
     if (path === "/api/all") return live();
-    if (path === "/api/save") return save(b.table, b.row, b.person);
+    if (path === "/api/save") return save(b.table, b.row, b.person, b.base);
     if (path === "/api/codes") return change(d => { if (![b.full, b.view].every(x => /^\d{4}$/.test(x)) || b.full === b.view) throw Object.assign(Error("Mã phải là 4 số và khác nhau"), { status: 400 }); d.settings = { ...d.settings, codes: { full: b.full, view: b.view } }; return { ok: true }; });
     if (path === "/api/delete") return remove(b.table, b.id, b.undo);
     throw Error("Chức năng này chỉ có trên máy Mac");
   }
-  return { api, send, src, docButtons, act, texts, start, foot, bookLine, viewOnly: () => role === "view" };
+  return { api, backups, peek, restore, send, src, docButtons, act, texts, start, foot, bookLine, viewOnly: () => role === "view" };
 })();
