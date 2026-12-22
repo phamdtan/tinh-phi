@@ -186,15 +186,15 @@ var Cloud = (function () {
     const iso = s => (s || "--").split("-").reverse(), vn = s => /^\d{1,2}\/\d{1,2}\/\d{4}$/.test(s || "") ? s.split("/").map(p2) : ["", "", ""], h = s => (s || ":").split(":").slice(0, 2), m = v => v == null ? "" : dots(v).replace("−", "-");
     const left = t.collect == null ? null : t.collect + (t.surcharge || 0) - (t.discount || 0);
     const r = [...iso(t.start), (p.name || "").toUpperCase(), p.id_no, ...vn(p.id_date), p.lic_no, ...vn(p.lic_date), p.address, p.contact, p.phone, ...h(t.start_time), ...h(t.end_time), ...iso(t.end), m(t.unit_price), m(t.total), m(t.deposit), m(t.collect), m(t.surcharge), m(left), t.days ? p2(t.days) : "", t.days ? String(350 * t.days) : "", t.delivery].map(v => String(v ?? ""));
-    return { r, g: Object.fromEntries(Files.HEADERS.map((k, i) => [k, r[i]])), wallet: m(t.wallet) };
+    return { r, g: Object.fromEntries(Files.HEADERS.map((k, i) => [k, r[i]])), wallet: m(t.wallet), extra: t.surcharge ? m(t.surcharge) : "", off: t.discount ? m(t.discount) : "" };
   }
   const NEED = { "Họ tên": "Họ tên", "CCCD": "Số CCCD", "CCCD Date": "Ngày cấp CCCD", "GPLX": "Số GPLX", "GPLX Date": "Ngày cấp GPLX", "Thường trú": "Địa chỉ thường trú", "SDT": "SĐT", "Ngày": "Ngày nhận", "Start Hour": "Giờ nhận", "Return day": "Ngày trả", "Return Hour": "Giờ trả", "Đơn giá": "Đơn giá", "Thành tiền": "Thành tiền", "Giữ chỗ": "Giữ chỗ", "Còn lại": "Thu khách khi nhận xe", "Số ngày thuê": "Số ngày thuê" };
   function eventOf(id) {
-    const { g, wallet } = paper(id), at = (d, m, y, h, i) => d && m && y ? Date.UTC(+y, m - 1, +d, +h || 0, +i || 0) - 7 * 3600000 : 0;        // times are Vietnam time, UTC+7
+    const { g, wallet, extra, off: less } = paper(id), at = (d, m, y, h, i) => d && m && y ? Date.UTC(+y, m - 1, +d, +h || 0, +i || 0) - 7 * 3600000 : 0;        // times are Vietnam time, UTC+7
     const a = at(g["Ngày"], g["Tháng"], g["Năm"], g["Start Hour"], g["Start Min"]), b = at(g["Return day"], g["Return month"], g["Return year"], g["Return Hour"], g["Return Min"]);
     if (!a || !b) throw Error("Cần có ngày giờ nhận xe và trả xe"); if (b <= a) throw Error("Trả xe phải sau nhận xe"); if (!g["Họ tên"]) throw Error("Chưa có họ tên");
     const s = k => { const x = new Date(k + 7 * 3600000).toISOString(); return `${x.slice(8, 10)}-${x.slice(5, 7)} ${x.slice(11, 16)}`; }, v = k => g[k] ? g[k] + "đ" : "—";
-    return { a, b, title: `${g["Họ tên"]} ${s(a)} -> ${s(b)}`, notes: [`Khách: ${g["Họ tên"]}`, `SĐT: ${g["SDT"] || "—"}`, `Số ngày thuê: ${g["Số ngày thuê"] || "—"}`, "", `Thành tiền: ${v("Thành tiền")}`, `Đã giữ chỗ: ${v("Giữ chỗ")}`, `Thu khi nhận xe: ${v("Còn lại")}`, `Số tiền cộng ví chủ xe: ${wallet ? wallet + "đ" : "—"}`, `Phụ thu giao sớm/trả muộn: ${v("Phụ thu giao sớm/trả muộn")}`, `Tổng thanh toán còn lại: ${v("Tổng thanh toán còn lại")}`].join("\n") };
+    return { a, b, title: `${g["Họ tên"]} ${s(a)} -> ${s(b)}`, notes: [`Khách: ${g["Họ tên"]}`, `SĐT: ${g["SDT"] || "—"}`, `Số ngày thuê: ${g["Số ngày thuê"] || "—"}`, "", `Thành tiền: ${v("Thành tiền")}`, `Đã giữ chỗ: ${v("Giữ chỗ")}`, `Thu khi nhận xe: ${v("Còn lại")}`, `Số tiền cộng ví chủ xe: ${wallet ? wallet + "đ" : "—"}`, ...(extra ? [`Phụ thu giao sớm/trả muộn: ${extra}đ`] : []), ...(less ? [`Giảm giá: -${less}đ`] : []), `Tổng thanh toán còn lại: ${v("Tổng thanh toán còn lại")}`].join("\n") };
   }
   function ics(ev, id) {
     const z = t => new Date(t).toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, ""), e = s => s.replace(/\\/g, "\\\\").replace(/\n/g, "\\n").replace(/[,;]/g, "\\$&"), enc = new TextEncoder();
