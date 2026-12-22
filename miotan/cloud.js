@@ -6,9 +6,9 @@ var Cloud = (function () {
   const COLS = {
     customers: "name phone id_no id_date dob address contact lic_no lic_date lic_class note zalo",
     trips: "code customer_id status source start start_time end end_time days total deposit deposit_date collect wallet surcharge discount odo_start odo_end charge kept cancel_date delivery folder note unit_price cal_at msg_at paid_start etc_fee etc_list clean_fee over_fee media_dir contract_at cal_for",
-    ledger: "date category amount months trip_id note", loan: "month own rent status note", media: "trip_id kind name file size added item" };
+    ledger: "date category amount months trip_id note loan_id", loan: "month own rent status note", media: "trip_id kind name file size added item" };
   for (const t in COLS) COLS[t] = COLS[t].split(" ");
-  const INTS = new Set("customer_id code days total deposit collect wallet surcharge discount odo_start odo_end charge kept amount trip_id unit_price size paid_start etc_fee clean_fee over_fee own rent".split(" "));
+  const INTS = new Set("customer_id code days total deposit collect wallet surcharge discount odo_start odo_end charge kept amount trip_id unit_price size paid_start etc_fee clean_fee over_fee own rent loan_id".split(" "));
   let data = null, tag = "", etag = "", chain = Promise.resolve(), read = "";
   const p2 = v => String(v).padStart(2, "0"), stamp = () => vnNow();
   const hm = () => { const s = stamp(); return `${s.slice(11, 16)} ${s.slice(8, 10)}/${s.slice(5, 7)}`; };
@@ -146,7 +146,7 @@ var Cloud = (function () {
         if ((await OneDrive.list(`${HOME}/${t.media_dir}/${SUB[m.kind]}`)).some(f => f.id === m.item)) throw e; gone = true;
       }
     }
-    await change(d => { const x = row(d, table, id); x.deleted = undo ? 0 : 1; x.updated = stamp(); }); return { ok: true, gone };
+    await change(d => { const x = row(d, table, id); x.deleted = undo ? 0 : 1; x.updated = stamp(); together(d, table, x, undo); });
   }
   // Which of a trip's files are no longer in Miotan's folder? A file counts as gone only if it is missing from its folder AND OneDrive says it does not exist; a moved file, a lost connection or any other error marks nothing.
   const gone = new Set(), seen = new Map();
@@ -392,11 +392,33 @@ var Cloud = (function () {
     } catch (e) { if (e instanceof OneDrive.SignIn) { importing = false; return login("Phiên đăng nhập đã hết hạn. Đăng nhập lại rồi chọn thư mục, các file đã chuyển sẽ được giữ."); } say("Lỗi: " + e.message + (e.status || /kết nối/.test(e.message) ? " Chọn lại thư mục để chuyển tiếp." : ""), true); }
     finally { importing = false; if ($("#imp")) $("#imp").disabled = false; if (lock) lock.release().catch(() => {}); }
   }
+  // A fund expense that pays the loan carries the id of its loan month; a month can have several. Both sides change together.
+  const n0 = v => v || 0, LOANCAT = "Trả nợ mua xe", loanNote = m => `Trả nợ tháng ${m.slice(5)}/${m.slice(0, 4)}`, pays = (d, id) => d.ledger.filter(l => !l.deleted && l.loan_id === id);
+  function detach(d, l) { const y = row(d, "loan", l.loan_id); l.loan_id = null; if (!y || y.deleted) return; y.rent = Math.max(0, n0(y.rent) + l.amount) || null; y.updated = stamp(); if (!y.rent && !y.own) { y.deleted = 1; y.by = l.id; } }
+  function together(d, table, x, undo) {
+    if (table === "loan") for (const l of d.ledger) { if (undo ? l.deleted && l.by === x.id : !l.deleted && l.loan_id === x.id) { l.deleted = undo ? 0 : 1; l.by = undo ? null : x.id; l.updated = stamp(); } }
+    if (table === "ledger" && !undo && x.loan_id) { const id = x.loan_id; detach(d, x); x.was = id; }
+    if (table === "ledger" && undo && x.was) { const y = row(d, "loan", x.was); x.was = null; if (!y || (y.deleted && (y.by !== x.id || d.loan.some(r => !r.deleted && r.month === y.month)))) return; y.deleted = 0; y.by = null; y.rent = n0(y.rent) - x.amount; y.updated = stamp(); x.loan_id = y.id; }
+  }
   async function api(path, b) {
     if (path === "/api/all") return live();
     if (path === "/api/save") return save(b.table, b.row, b.person, b.base);
     if (path === "/api/codes") return change(d => { if (![b.full, b.view].every(x => /^\d{4}$/.test(x)) || b.full === b.view) throw Object.assign(Error("Mã phải là 4 số và khác nhau"), { status: 400 }); d.settings = { ...d.settings, codes: { full: b.full, view: b.view } }; return { ok: true }; });
     if (path === "/api/calfor") return change(d => { for (const x of b.list) { const t = row(d, "trips", x.id); if (t && !t.deleted) t.cal_for = x.cal_for; } return { ok: true }; });       // events seen in Apple Calendar
+    if (path === "/api/loanmonth") return change(d => {      // saved from the loan screen: the month, and its expense in the fund when asked for
+      const was = b.row.id ? n0(row(d, "loan", b.row.id).rent) : 0, y = row(d, "loan", put(d, "loan", b.row, b.base).id), L = pays(d, y.id), note = loanNote(y.month), diff = n0(y.rent) - was;
+      if (!(b.fund && y.status === "DONE" && y.rent > 0)) for (const l of L) { l.deleted = 1; l.loan_id = null; l.updated = stamp(); }
+      else if (!L.length) put(d, "ledger", { date: b.date, category: LOANCAT, amount: -y.rent, note, loan_id: y.id });
+      else {
+        if (diff && (L.length > 1 || L[0].amount - diff >= 0)) throw Object.assign(Error(`Tiền thuê tháng này gồm ${L.length} khoản trong Quỹ. Hãy sửa từng khoản ở Quỹ`), { status: 400 });
+        if (diff) L[0].amount -= diff; for (const l of L) { if (/^Trả nợ tháng /.test(l.note || "")) l.note = note; l.updated = stamp(); } }
+      return { ...y }; });
+    if (path === "/api/loanpay") return change(d => {        // saved from the fund: the expense, and the loan month it pays for (none = not part of the loan)
+      const l = b.row.id && row(d, "ledger", b.row.id), at = l && l.loan_id && row(d, "loan", l.loan_id), same = at && !at.deleted && at.month === b.month, old = l ? l.amount : 0;
+      if (l && l.loan_id && !same) detach(d, l); const x = row(d, "ledger", put(d, "ledger", b.row, b.base).id);
+      if (same) { at.rent = n0(at.rent) + old - x.amount; at.updated = stamp(); }
+      else if (b.month) { const y = d.loan.find(r => !r.deleted && r.month === b.month) || row(d, "loan", put(d, "loan", { month: b.month }).id); if (!b.counted) y.rent = n0(y.rent) - x.amount; y.status = "DONE"; y.updated = stamp(); x.loan_id = y.id; }
+      if (b.month && /^$|^Trả nợ tháng \d/.test(x.note || "")) x.note = loanNote(b.month); return { ...x }; });
     if (path === "/api/loan") return change(d => { d.settings = { ...d.settings, loan_total: b.total }; return { ok: true }; });
     if (path === "/api/delete") return remove(b.table, b.id, b.undo);
     throw Error("Chức năng này chỉ có trên máy Mac");
