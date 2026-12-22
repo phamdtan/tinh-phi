@@ -4,7 +4,7 @@ var Cloud = (function () {
   const FILE = "miotan.json", TEMPLATE = "Mau hop dong.docx", HOME = "Ho so", TRASH = "Da xoa", SHORTCUT = "Đọc chữ Miotan", MESSAGE_TO = "+84786268531";
   const SUB = { truoc: "Truoc", sau: "Sau", giayto: "Giay to", hopdong: "Hop dong" }, IMG = /\.(jpe?g|png|hei[cf]|webp|gif)$/i, MOV = /\.(mp4|mov|m4v)$/i, DOCS = /\.(pdf|docx?)$/i, HEIC = /\.hei[cf]$/i;
   const COLS = {
-    customers: "name phone id_no id_date dob address contact lic_no lic_date lic_class note",
+    customers: "name phone id_no id_date dob address contact lic_no lic_date lic_class note zalo",
     trips: "code customer_id status source start start_time end end_time days total deposit deposit_date collect wallet surcharge discount odo_start odo_end charge kept cancel_date delivery folder note unit_price cal_at msg_at paid_start etc_fee etc_list clean_fee over_fee media_dir contract_at cal_for",
     ledger: "date category amount months trip_id note", media: "trip_id kind name file size added item" };
   for (const t in COLS) COLS[t] = COLS[t].split(" ");
