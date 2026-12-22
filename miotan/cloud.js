@@ -5,7 +5,7 @@ var Cloud = (function () {
   const SUB = { truoc: "Truoc", sau: "Sau", giayto: "Giay to", hopdong: "Hop dong" }, IMG = /\.(jpe?g|png|hei[cf]|webp|gif)$/i, MOV = /\.(mp4|mov|m4v)$/i, DOCS = /\.(pdf|docx?)$/i, HEIC = /\.hei[cf]$/i;
   const COLS = {
     customers: "name phone id_no id_date dob address contact lic_no lic_date lic_class note",
-    trips: "code customer_id status source start start_time end end_time days total deposit deposit_date collect wallet surcharge discount odo_start odo_end charge kept cancel_date delivery folder note unit_price cal_at msg_at paid_start etc_fee etc_list clean_fee over_fee media_dir contract_at",
+    trips: "code customer_id status source start start_time end end_time days total deposit deposit_date collect wallet surcharge discount odo_start odo_end charge kept cancel_date delivery folder note unit_price cal_at msg_at paid_start etc_fee etc_list clean_fee over_fee media_dir contract_at cal_for",
     ledger: "date category amount months trip_id note", media: "trip_id kind name file size added item" };
   for (const t in COLS) COLS[t] = COLS[t].split(" ");
   const INTS = new Set("customer_id code days total deposit collect wallet surcharge discount odo_start odo_end charge kept amount trip_id unit_price size paid_start etc_fee clean_fee over_fee".split(" "));
@@ -44,7 +44,7 @@ var Cloud = (function () {
       d.oncancel = e => e.preventDefault(); d.onclose = () => { if (d.isConnected) d.showModal(); }; d.showModal();
     });
   }
-  const LOCKED = '[data-cloud="backup"],[data-do="newtrip"],[data-do="spend"],[data-do="earn"],[data-do="audit"],[data-do="newperson"],[data-edit],[data-step],[data-monthly],[data-act],[data-retry],[data-drop],[data-del],.pick,#view [data-r],#dlg footer .btn.p';
+  const LOCKED = '[data-cloud="backup"],[data-calok],[data-do="newtrip"],[data-do="spend"],[data-do="earn"],[data-do="audit"],[data-do="newperson"],[data-edit],[data-step],[data-monthly],[data-act],[data-retry],[data-drop],[data-del],.pick,#view [data-r],#dlg footer .btn.p';
   addEventListener("click", e => { if (role === "view" && e.target.closest(LOCKED)) { e.preventDefault(); e.stopImmediatePropagation(); toast(VIEW); } }, true);
   // Apply one change to the newest copy. If another device saved in between, take its copy and apply the change again.
   const change = fn => role !== "full" ? Promise.reject(Error(VIEW)) : chain = chain.catch(() => {}).then(async () => {
@@ -194,7 +194,7 @@ var Cloud = (function () {
     }
     const cal = a === "calendar", ev = eventOf(t.id), at = cal ? t.cal_at : t.msg_at;
     if (!confirm(`${at ? `⚠︎ Đã mở ${cal ? "Lịch" : "tin nhắn"} lúc ${at}. Làm lại có thể bị trùng.\n\n` : ""}${cal ? "Mở Lịch để thêm sự kiện này?" : `Soạn tin nhắn này tới ${MESSAGE_TO}?`}\n\n${ev.title}\n\n${ev.notes}`)) return;
-    await save("trips", { id: t.id, [cal ? "cal_at" : "msg_at"]: hm() }); await load();
+    await save("trips", { id: t.id, [cal ? "cal_at" : "msg_at"]: hm(), ...(cal ? { cal_for: Calc.calKey(t) } : {}) }); await load();
     if (!cal) return open(`sms:${MESSAGE_TO}&body=` + encodeURIComponent(ev.title + "\n\n" + ev.notes));
     const text = ics(ev, t.id);
     if (navigator.serviceWorker && navigator.serviceWorker.controller) { const c = await caches.open("tinh-phi-ics"); await c.put(new URL("../event.ics", location.href).href, new Response(text, { headers: { "Content-Type": "text/calendar; charset=utf-8" } })); open("../event.ics?v=" + Date.now()); }
@@ -276,6 +276,7 @@ var Cloud = (function () {
     if (path === "/api/all") return live();
     if (path === "/api/save") return save(b.table, b.row, b.person, b.base);
     if (path === "/api/codes") return change(d => { if (![b.full, b.view].every(x => /^\d{4}$/.test(x)) || b.full === b.view) throw Object.assign(Error("Mã phải là 4 số và khác nhau"), { status: 400 }); d.settings = { ...d.settings, codes: { full: b.full, view: b.view } }; return { ok: true }; });
+    if (path === "/api/calfor") return change(d => { for (const x of b.list) { const t = row(d, "trips", x.id); if (t && !t.deleted) t.cal_for = x.cal_for; } return { ok: true }; });       // events seen in Apple Calendar
     if (path === "/api/delete") return remove(b.table, b.id, b.undo);
     throw Error("Chức năng này chỉ có trên máy Mac");
   }

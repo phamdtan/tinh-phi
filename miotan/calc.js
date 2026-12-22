@@ -97,11 +97,34 @@ var Calc = (function () {
     return trips.filter(t => t.status === "coc" && t.start || t.status === "thue").map(t => { const out = t.status === "coc", date = out ? t.start : t.end, time = out ? t.start_time : t.end_time; return { t, out, date, time, late: !!date && `${date}T${time || "23:59"}` < now }; })
       .sort((a, b) => `${a.date || "0"}T${a.time || "23:59"}` < `${b.date || "0"}T${b.time || "23:59"}` ? -1 : 1).map(j => ({ ...j, soon: !j.date || j.date <= last }));
   }
+  // ---- calendar. calKey = the times a calendar event was made with; if the trip's times differ now, that event is out of date.
+  const calKey = t => [t.start, t.start_time, t.end, t.end_time].map(x => x || "").join("|");
+  const calOld = t => !!t.cal_for && (t.status === "huy" || (t.status !== "xong" && t.cal_for !== calKey(t)));
+  // Text from the Shortcut, one event a line: "title ||| 2026-12-25 08:00 ||| 2026-12-27 17:00" (ISO 8601 also works)
+  function parseCal(text) {
+    const T = "(\\d{4}-\\d\\d-\\d\\d)[T ,]+(\\d\\d:\\d\\d)(?::\\d\\d)?(Z|[+-]\\d\\d:?\\d\\d)?", re = new RegExp("^(.*?)\\s*\\|+\\s*" + T + "\\s*\\|+\\s*" + T + "\\s*$"), out = [];
+    const vn = (d, h, z) => z ? new Date(Date.parse(`${d}T${h}:00${z === "Z" ? z : z.replace(/(\d\d):?(\d\d)$/, "$1:$2")}`) + 7 * 3600000).toISOString().slice(0, 16).split("T") : [d, h];
+    for (const l of String(text || "").replace(/[\u202f\u00a0]/g, " ").split(/\r?\n/)) { const m = re.exec(l.trim()); if (!m) continue; const [start, st] = vn(m[2], m[3], m[4]); let [end, et] = vn(m[5], m[6], m[7]);
+      const all = st === "00:00" && (et === "23:59" || (et === "00:00" && end > start)); if (all && et === "00:00") end = new Date(Date.parse(end) - 864e5).toISOString().slice(0, 10); out.push({ title: m[1].trim(), start, st, end, et, all }); }
+    return out;
+  }
+  function compareCal(events, trips, nameOf, today, days) {
+    const until = new Date(Date.parse(today) + days * 864e5).toISOString().slice(0, 10), named = (e, t) => { const w = plain(nameOf(t)).split(/\s+/).filter(Boolean), x = " " + plain(e.title).replace(/[^a-z0-9]+/g, " ") + " "; return w.length > 1 && w.every(k => x.includes(" " + k + " ")); };
+    const rent = e => /mioto|thue|->|→/.test(plain(e.title)) || trips.some(t => named(e, t)), pairs = [];
+    for (const e of events) for (const t of trips) if (t.start) { const gap = Math.abs(dayGap(t.start, e.start)), nm = named(e, t), exact = !gap && (t.start_time || "") === e.st; if ((nm && gap <= 31) || (!gap && rent(e))) pairs.push({ e, t, s: (nm ? 100 : 0) + (exact ? 50 : 0) - gap - (t.status === "huy" ? 40 : 0) }); }
+    pairs.sort((a, b) => b.s - a.s); const used = new Map(), r = { ok: [], wrong: [], missing: [], gone: [], twice: [], extra: [], other: [] };
+    for (const { e, t } of pairs) { if (used.has(e)) continue; const first = [...used.values()].includes(t); if (first && !(named(e, t) && e.start === t.start)) continue; used.set(e, t);
+      if (first) r.twice.push({ e, t }); else if (t.status === "huy") r.gone.push({ e, t });
+      else { const a = t.start === e.start && (e.all || !t.start_time || t.start_time === e.st), b = !t.end || (t.end === e.end && (e.all || !t.end_time || t.end_time === e.et)); if (a && b) r.ok.push({ e, t }); else if (t.status !== "xong") r.wrong.push({ e, t }); } }
+    const have = new Set(used.values()); r.missing = trips.filter(t => t.status === "coc" && t.start > today && t.start <= until && !have.has(t)).map(t => ({ t }));
+    for (const e of events) if (!used.has(e)) (rent(e) ? r.extra : r.other).push({ e });
+    return r;
+  }
   const plain = s => String(s == null ? "" : s).normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "d").replace(/Đ/g, "D").toLowerCase();
   // Every word must appear; digits also match numbers written with spaces or dots.
   function matches(q, fields) {
     const text = plain(fields.join(" ")), digits = fields.map(f => String(f == null ? "" : f).replace(/[ .]/g, "")).join(" ");
     return plain(q).split(/\s+/).filter(Boolean).every(w => text.includes(w) || (/^\d{3,}$/.test(w) && digits.includes(w)));
   }
-  return { n, RATE, KM_DAY, OVER, overKm, mioto, pickup, paidStart, left, income, full, revenue, paid, fundLines, fund, months, chargeFor, overlaps, daysFor, checkTrip, checkPerson, jobs, plain, matches, NOT_CAR };
+  return { n, RATE, KM_DAY, OVER, overKm, mioto, pickup, paidStart, left, income, full, revenue, paid, fundLines, fund, months, chargeFor, overlaps, daysFor, checkTrip, checkPerson, jobs, calKey, calOld, parseCal, compareCal, plain, matches, NOT_CAR };
 })();
