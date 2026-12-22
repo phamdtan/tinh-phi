@@ -206,7 +206,7 @@ var Cloud = (function () {
   async function act(a, t) {
     if (a === "contract") {
       const { r, g } = paper(t.id), blank = Object.keys(NEED).filter(k => !g[k]).map(k => NEED[k]); if (blank.length && !confirm(`Còn trống: ${blank.join(", ")}.\n\nVẫn tạo file?`)) return;
-      toast("Đang tạo hợp đồng…"); let name, c; try { name = `HDTX ${Files.safeName(g["Họ tên"])}.docx`; c = await Files.buildContract(await OneDrive.bytes(TEMPLATE), r); } catch (e) { throw e.status === 404 ? Error(`Không thấy "${TEMPLATE}" trong thư mục Miotan trên OneDrive`) : typeof e === "string" ? Error(e) : e; }
+      toast("Đang tạo hợp đồng…"); let name, c; try { name = `HDTX ${Files.safeName(g["Họ tên"])}.docx`; c = await Files.buildContract(await OneDrive.bytes(TEMPLATE), r, t.code); } catch (e) { throw e.status === 404 ? Error(`Không thấy "${TEMPLATE}" trong thư mục Miotan trên OneDrive`) : typeof e === "string" ? Error(e) : e; }
       const m = await send(t.id, "hopdong", new File([c.blob], name)); await save("trips", { id: t.id, contract_at: hm() }); let show = m, bad = ""; toast("Đang tạo PDF…"); try { show = await toPdf(m); } catch (e) { bad = e.message; }
       await load(); viewer(show.id); return toast(bad ? `Đã lưu file Word. ${bad}, bấm «Tạo PDF» để thử lại` : "✓ Đã lưu hợp đồng Word và PDF vào chuyến");
     }

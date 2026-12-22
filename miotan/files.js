@@ -127,7 +127,7 @@ function sizeNumbers(numbering, doc) {
     });
   }));
 }
-async function buildContract(templateBuf, row) {
+async function buildContract(templateBuf, row, code) {
   const values = Object.fromEntries(EXCEL_HEADERS.map((h, i) => [mergeName(h), row[i] ?? ""]));
   const run = String.raw`<w:r\b[^>]*>(?:(?!</w:r>).)*?`;
   const field = new RegExp(run + String.raw`<w:fldChar w:fldCharType="begin"/>\s*</w:r>` +
@@ -180,6 +180,19 @@ async function buildContract(templateBuf, row) {
     }
     return out + p.slice(last);
   };
+  // Contract number: "(Số:……../HĐCTXTL)" and "Hợp đồng cho thuê xe số …………" → the trip code (no code keeps the dots).
+  const codeLine = p => {
+    const no = String(code ?? "").trim(), ts = texts(p), whole = ts.map(t => t[2]).join("");
+    const k = no && (/Số\s*:\s*([….]+)\s*\/\s*HĐCTXTL/d.exec(whole) || /Hợp đồng cho thuê xe số\s*([….]+)/d.exec(whole)); if (!k) return p;
+    const [st, en] = k.indices[1]; let out = "", pos = 0, last = 0;
+    for (const t of ts) {
+      const a = pos, b = pos + t[2].length; pos = b; let txt = t[2];
+      if (a <= st && st < b) txt = txt.slice(0, st - a) + xmlEsc(no) + txt.slice(Math.min(en, b) - a);
+      else if (st < a && a < en) txt = txt.slice(Math.min(en, b) - a);
+      out += p.slice(last, t.index) + t[1] + txt + t[3]; last = t.index + t[0].length;
+    }
+    return out + p.slice(last);
+  };
   const PARA = /<w:p\b(?:(?!<\/w:p>).)*?<\/w:p>/gs;
   const dec = new TextDecoder(), files = await unzip(templateBuf);
   let fields = 0;
@@ -188,7 +201,7 @@ async function buildContract(templateBuf, row) {
       let s = dec.decode(f.data);
       if (s.includes("MERGEFIELD")) {
         fields += (s.match(/MERGEFIELD/g) || []).length;
-        s = s.replace(field, fill).replace(PARA, kmSentence).replace(PARA, deliveryLine);
+        s = s.replace(field, fill).replace(PARA, kmSentence).replace(PARA, deliveryLine).replace(PARA, codeLine);
         s = dongSign(s);
         f.data = s;
       } else if (f.name === "word/settings.xml") f.data = s.replace(/<w:mailMerge>.*?<\/w:mailMerge>/s, "");
