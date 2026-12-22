@@ -166,7 +166,7 @@ var Cloud = (function () {
     if (off) throw Error(OFF); if (role !== "full") throw Error(VIEW);
     const name = file.name.replace(/[\x00-\x1f/\\]/g, "_").slice(-120), e = (name.match(/\.[^.]+$/) || [""])[0].toLowerCase(), t = row(data, "trips", trip); let lock;
     if (!t || t.deleted) throw Error("Không tìm thấy chuyến"); if (!file.size) throw Error("File trống");
-    if (!(kind === "hopdong" ? IMG.test(e) || DOCS.test(e) : IMG.test(e) || MOV.test(e))) throw Error(kind === "hopdong" ? "Chỉ nhận PDF, Word hoặc ảnh" : "Chỉ nhận ảnh hoặc video");
+    if (!(kind === "hopdong" ? DOCS.test(e) : IMG.test(e) || MOV.test(e))) throw Error(kind === "hopdong" ? "Hợp đồng chỉ nhận PDF hoặc Word" : "Chỉ nhận ảnh hoặc video");
     try { lock = await navigator.wakeLock.request("screen"); } catch {}                        // keep the screen on, or iPhone stops the upload
     try {
       const dir = t.media_dir || folderName(data, t), s = stamp(), base = `${SUB[kind].replace(" ", "-")}_${s.slice(8, 10)}-${s.slice(5, 7)}-${s.slice(0, 4)}_${s.slice(11, 13)}${s.slice(14, 16)}_`; let k = 1;

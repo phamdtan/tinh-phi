@@ -439,7 +439,7 @@ const VID = /\.(mp4|mov|m4v)$/i, UP = []; let upBusy = false;
 const upRow = u => `<div class="up" id="up${u.id}"><span>${esc(u.file.name)}</span>${u.error ? `<span class="bad">${esc(u.error)}</span><button class="btn" data-retry="${u.id}">Thử lại</button><button class="btn" data-drop="${u.id}">Bỏ</button>` : `<progress max="1" value="${u.p}"></progress>`}</div>`;
 const src = (m, big) => CLOUD ? CLOUD.src(m, big) : `src="/${big ? "media" : "thumb"}/${m.id}"`;
 const DOC = /\.(pdf|docx?)$/i, docTag = f => /pdf$/i.test(f) ? "PDF" : "Word";
-const gallery = (t, k, title) => { const ms = D.media.filter(m => m.trip_id === t.id && m.kind === k), us = UP.filter(u => u.trip === t.id && u.kind === k), [add, acc] = { giayto: ["Ảnh", "image/*"], hopdong: ["PDF, Word, ảnh", ".pdf,.doc,.docx,image/*"] }[k] || ["Ảnh, video", "image/*,video/*"];
+const gallery = (t, k, title) => { const ms = D.media.filter(m => m.trip_id === t.id && m.kind === k), us = UP.filter(u => u.trip === t.id && u.kind === k), [add, acc] = { giayto: ["Ảnh", "image/*"], hopdong: ["PDF, Word", ".pdf,.doc,.docx"] }[k] || ["Ảnh, video", "image/*,video/*"];
   return `<section class="sec"><h2>${title}${ms.length ? ` (${ms.length})` : ""}<label class="btn pick">＋ ${add}<input type="file" data-up="${k}" data-t="${t.id}" accept="${acc}" multiple aria-label="Thêm vào ${title}"></label></h2>${goneBox(ms)}${ms.length ? `<div class="grid">${ms.map(m => `<button data-media="${m.id}" class="${VID.test(m.file) ? "v" : ""}${isGone(m) ? " lost" : ""}" aria-label="${esc(m.name)}"><img ${src(m)} alt="" loading="lazy">${DOC.test(m.file) ? `<span class="tag">${docTag(m.file)}</span>` : ""}${isGone(m) ? "<em>Không còn trong OneDrive</em>" : ""}</button>`).join("")}</div>` : us.length ? "" : '<span class="mut">Chưa có</span>'}${us.map(upRow).join("")}</section>`; };
 const sendFile = (trip, kind, file, onp) => CLOUD ? CLOUD.send(trip, kind, file, onp) : new Promise((ok, no) => { const x = new XMLHttpRequest(); x.open("POST", `/api/media?trip=${trip}&kind=${kind}&name=${encodeURIComponent(file.name)}`); x.setRequestHeader("X-Miotan", "1"); x.upload.onprogress = e => onp && e.lengthComputable && onp(e.loaded / e.total);
   x.onload = () => { let j = {}; try { j = JSON.parse(x.responseText); } catch {} x.status === 200 ? ok(j) : no(Error(j.error || "Lỗi " + x.status)); }; x.onerror = () => no(Error("Mất kết nối")); x.send(file); });
@@ -453,7 +453,7 @@ async function pump() {
 }
 // Photos that came with a form go up after it closes; the trip page shows their progress.
 const sendLater = (trip, ps) => { if (ps && ps.length) { addFiles(trip, "giayto", ps.map(p => p.file)); toast(`✓ Đã lưu. Đang tải ${ps.length} ảnh lên, giữ Miotan mở`); } };
-let upN = 0; function addFiles(trip, kind, files) { for (const file of files) UP.push({ id: ++upN, trip, kind, file, p: 0 }); const y = scrollY; draw(); scrollTo(0, y); pump(); }
+let upN = 0; function addFiles(trip, kind, files) { if (kind === "hopdong" && [...files].some(f => !DOC.test(f.name))) { toast("Hợp đồng chỉ nhận PDF hoặc Word"); files = [...files].filter(f => DOC.test(f.name)); } for (const file of files) UP.push({ id: ++upN, trip, kind, file, p: 0 }); const y = scrollY; draw(); scrollTo(0, y); pump(); }
 $("#main").addEventListener("change", e => { const d = e.target.dataset; if (d.up) addFiles(+d.t, d.up, [...e.target.files]); });
 addEventListener("beforeunload", e => { if (UP.some(u => !u.error)) e.preventDefault(); });
 function viewer(id) {
