@@ -27,67 +27,25 @@ var Book = (function () {
   const esc = s => String(s).replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g, "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   const serial = s => Math.round((Date.parse(s + "T00:00:00Z") - Date.UTC(1899, 11, 30)) / 86400000);
   const X = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n', M = "http://schemas.openxmlformats.org/spreadsheetml/2006/main", R = "http://schemas.openxmlformats.org/officeDocument/2006/relationships", P = "http://schemas.openxmlformats.org/package/2006/";
-  // ---- plain sheets for the shared files. A row is a list of values: numbers are formatted as money, the first row is the heading.
-  const colOf = i => String.fromCharCode(65 + i);
-  function plain(widths, table, head = true) {
-    const cell = (v, ref, s) => v == null || v === "" ? `<c r="${ref}" s="${s || 17}"/>` : typeof v === "number" ? `<c r="${ref}" s="${s || 2}"><v>${v}</v></c>` : `<c r="${ref}" s="${s || 17}" t="inlineStr"><is><t xml:space="preserve">${esc(v)}</t></is></c>`;
-    return `${X}<worksheet xmlns="${M}"><sheetViews><sheetView workbookViewId="0">${head ? '<pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/>' : ""}</sheetView></sheetViews><sheetFormatPr defaultRowHeight="14.25"/><cols>${widths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join("")}</cols><sheetData>${table.map((r, y) => `<row r="${y + 1}">${r.map((v, x) => cell(v, colOf(x) + (y + 1), head && !y ? 12 : r.s)).join("")}</row>`).join("")}</sheetData><pageMargins left="0.7" right="0.7" top="0.75" bottom="0.75" header="0.3" footer="0.3"/></worksheet>`;
-  }
-  const NAMES = { moi: "Chờ cọc", coc: "Đã cọc", thue: "Đang thuê", xong: "Hoàn thành", huy: "Đã huỷ" }, HERE = "184 Nguyễn Xí, Bình Thạnh, TP.HCM";
-  const dmy = s => s ? s.split("-").reverse().join("/") : "", when = (d, h) => d ? (h ? h + " " : "") + dmy(d) : "", live = a => a.filter(x => !x.deleted), num = v => v == null ? null : n(v);
-  const byStart = (a, b) => (a.start || "9") < (b.start || "9") ? -1 : 1, person = (d, t) => d.customers.find(c => c.id === t.customer_id) || {};
-  // Everything: the fund book, all trips, all customers and the monthly report.
-  function everything(d) {
-    const T = live(d.trips).sort(byStart), L = live(d.ledger), cats = [...new Set(L.map(l => l.category))], loan = "Trả nợ mua xe";
-    const trips = [["Mã", "Khách", "SĐT", "Trạng thái", "Đặt qua", "Nhận xe", "Trả xe", "Số ngày", "Thành tiền", "Giữ chỗ", "Thu khi nhận xe", "Phụ thu", "Giảm giá", "Ví Mioto", "Phí sạc", "Phí vượt km", "Doanh thu", "ODO nhận", "ODO trả", "Địa chỉ giao xe", "Ghi chú"],
-      ...T.map(t => { const c = person(d, t); return [num(t.code), c.name, c.phone, NAMES[t.status], Calc.mioto(t) ? "Mioto" : "Trực tiếp", when(t.start, t.start_time), when(t.end, t.end_time), num(t.days), num(t.total), num(t.deposit), num(t.collect), num(t.surcharge), num(t.discount), num(t.wallet), num(t.charge), num(t.over_fee), Calc.revenue(t), num(t.odo_start), num(t.odo_end), t.delivery || HERE, t.note]; })];
-    const people = [["Khách", "SĐT", "Số CCCD", "Ngày cấp", "Ngày sinh", "Số GPLX", "Ngày cấp", "Hạng", "Địa chỉ thường trú", "Địa chỉ liên lạc", "Số chuyến", "Đã trả", "Ghi chú"],
-      ...live(d.customers).sort((a, b) => a.name.localeCompare(b.name, "vi")).map(c => { const t = T.filter(x => x.customer_id === c.id); return [c.name, c.phone, c.id_no, c.id_date, c.dob, c.lic_no, c.lic_date, c.lic_class, c.address, c.contact, t.length, t.reduce((s, x) => s + Calc.paid(x), 0), c.note]; })];
-    const months = [["Tháng", "Chuyến", "Doanh thu", "Chi phí xe", "Trả nợ", "Còn lại", ...cats.filter(c => c !== loan)],
-      ...Calc.months(T, L).map(m => [m.month.slice(5) + "/" + m.month.slice(0, 4), m.trips, m.revenue, m.cost - n(m.cats[loan]), n(m.cats[loan]), m.profit, ...cats.filter(c => c !== loan).map(c => n(m.cats[c]))])];
-    return parts(rows(d), [["Chuyến", plain([7, 26, 14, 13, 11, 18, 18, 9, 13, 13, 16, 12, 12, 12, 12, 13, 13, 12, 12, 38, 40], trips)], ["Khách", plain([26, 14, 17, 13, 13, 17, 13, 8, 44, 44, 11, 13, 40], people)], ["Theo tháng", plain([11, 9, 14, 14, 14, 14, ...cats.map(() => 14)], months)]]);
-  }
-  // The current and coming trips with everything needed to hand over and take back the car, one block per trip so it reads well on a phone. No fund, no past trips.
-  function schedule(d, at) {
-    const out = [["Lịch xe", "Cập nhật " + at]], T = live(d.trips).filter(t => t.status === "thue" || t.status === "coc").sort((a, b) => (b.status === "thue") - (a.status === "thue") || byStart(a, b)); out[0].s = 10;
-    for (const t of T) {
-      const c = person(d, t), gone = t.status === "thue", mio = Calc.mioto(t), h = [`${t.code ? t.code + " · " : ""}${c.name || "Khách"}`, gone ? "ĐANG THUÊ" : "Sắp tới"], vnd = v => String(Math.round(Math.abs(v))).replace(/\B(?=(\d{3})+$)/g, ".") + "đ"; h.s = 12;
-      const add = (l, v) => out.push([l, v == null || v === "" ? "Chưa có" : String(v)]), some = (l, v) => { if (v != null && v !== "" && v !== 0) add(l, typeof v === "number" ? vnd(v) : v); };
-      out.push([], h); add("Đặt qua", mio ? "Mioto" : "Trực tiếp");
-      add("Nhận xe", when(t.start, t.start_time)); add("Trả xe", when(t.end, t.end_time)); add("Số ngày thuê", t.days && t.days + " ngày"); add("Địa chỉ giao xe", t.delivery || HERE);
-      add("Điện thoại", c.phone); add("Số CCCD", c.id_no); some("Ngày cấp CCCD", c.id_date); some("Ngày sinh", c.dob); add("Số GPLX", c.lic_no); some("Hạng GPLX", c.lic_class); some("Ngày cấp GPLX", c.lic_date); some("Địa chỉ thường trú", c.address); some("Địa chỉ liên lạc", c.contact);
-      some("Đơn giá một ngày", num(t.unit_price)); some("Thành tiền", num(t.total)); some(mio ? "Giữ chỗ (đã trả qua Mioto)" : "Giữ chỗ (đã trả)", num(t.deposit)); some("Phụ thu giao sớm/trả muộn", num(t.surcharge)); some("Giảm giá", num(t.discount)); some("Ví Mioto", num(t.wallet));
-      if (gone) { add("Đã thu khi giao xe", vnd(Calc.paidStart(t))); add("CÒN THU KHI TRẢ XE", vnd(Calc.left(t)) + " + phí sạc"); } else add("THU KHI GIAO XE", vnd(Calc.pickup(t)));
-      add("Phí sạc", `${vnd(Calc.RATE)} x số km đã đi`); if (t.days) add("Giới hạn km", `${String(t.days * Calc.KM_DAY).replace(/\B(?=(\d{3})+$)/g, ".")} km, vượt thì ${vnd(Calc.OVER)}/km`);
-      if (gone) add("ODO nhận", t.odo_start && String(t.odo_start).replace(/\B(?=(\d{3})+$)/g, ".") + " km"); some("Ghi chú", t.note); some("Ghi chú về khách", c.note);
-    }
-    if (!T.length) out.push([], ["Chưa có chuyến nào"]);
-    return pack([["Lịch xe", plain([32, 46], out, false)]]);
-  }
-  function parts(list, extra = []) {
+  function parts(list) {
     const strings = [], index = new Map(), str = s => { if (!index.has(s)) { index.set(s, strings.length); strings.push(s); } return index.get(s); };
     const T = (ref, s, v) => `<c r="${ref}" s="${s}" t="s"><v>${str(v)}</v></c>`, N = (ref, s, v, f) => v == null || v === "" ? `<c r="${ref}" s="${s}"/>` : `<c r="${ref}" s="${s}">${f ? `<f>${f}</f>` : ""}<v>${v}</v></c>`;
     const body = list.map((x, i) => { const k = i + 2, g = x.C != null || x.E != null;
       return `<row r="${k}" spans="1:11">${T("A" + k, 17, x.a)}${N("B" + k, 6, x.blank || !x.date ? null : serial(x.date))}${N("C" + k, 2, x.C)}${N("D" + k, 2, x.D)}${N("E" + k, 2, x.E)}${N("F" + k, 2, x.F)}${N("G" + k, 2, x.G, g ? `E${k}${x.plus ? `+${x.plus}${k}` : ""}` : "")}${N("H" + k, 2, x.H)}${N("I" + k, 3, x.I, x.G != null ? `G${k}+H${k}${x.less ? "-" + x.less : ""}` : "")}${N("J" + k, 2, x.J, i ? `J${k - 1}+I${k}` : `I${k}`)}${T("K" + k, 18, x.st)}</row>`; }).join("");
     const last = list.length + 1, W = [33, 11.86, 15.29, 12.43, 15.14, 12.71, 14, 11.71, 15, 21.29, 11.7], top = HEAD.map((h, i) => T("ABCDEFGHIJK"[i] + 1, [10, 11, 12, 12, 12, 12, 12, 12, 13, 12, 13][i], h)).join("");
     const sheet = `${X}<worksheet xmlns="${M}" xmlns:r="${R}"><dimension ref="A1:K${last}"/><sheetViews><sheetView tabSelected="1" workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/><selection pane="bottomLeft" activeCell="A2" sqref="A2"/></sheetView></sheetViews><sheetFormatPr defaultRowHeight="14.25"/><cols>${W.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" style="${i ? 1 : 5}" customWidth="1"/>`).join("")}</cols><sheetData><row r="1" spans="1:11" ht="18.75" customHeight="1">${top}</row>${body}</sheetData><conditionalFormatting sqref="I2:I${last}"><cfRule type="cellIs" dxfId="17" priority="1" operator="lessThan"><formula>0</formula></cfRule><cfRule type="cellIs" dxfId="16" priority="2" operator="greaterThan"><formula>0</formula></cfRule></conditionalFormatting><pageMargins left="0.7" right="0.7" top="0.75" bottom="0.75" header="0.3" footer="0.3"/><tableParts count="1"><tablePart r:id="rId1"/></tableParts></worksheet>`;
-    return pack([["Doanh thu", sheet], ...extra], last, strings);
-  }
-  // Sheets into a workbook. With "last", the first sheet is the fund book: it has the table and the shared texts.
-  function pack(sheets, last, strings) {
-    const book = !!last, rel = a => `${X}<Relationships xmlns="${P}relationships">${a.map(([t, f], i) => `<Relationship Id="rId${i + 1}" Type="${R}/${t}" Target="${f}"/>`).join("")}</Relationships>`, S = "application/vnd.openxmlformats-officedocument.spreadsheetml.";
+    const rel = a => `${X}<Relationships xmlns="${P}relationships">${a.map(([t, f], i) => `<Relationship Id="rId${i + 1}" Type="${R}/${t}" Target="${f}"/>`).join("")}</Relationships>`, S = "application/vnd.openxmlformats-officedocument.spreadsheetml.";
     return [
-      { name: "[Content_Types].xml", data: `${X}<Types xmlns="${P}content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>${[["workbook", "sheet.main"], ...sheets.map((_, i) => ["worksheets/sheet" + (i + 1), "worksheet"]), ["styles", "styles"], ...(book ? [["sharedStrings", "sharedStrings"], ["tables/table1", "table"]] : [])].map(([f, t]) => `<Override PartName="/xl/${f}.xml" ContentType="${S}${t}+xml"/>`).join("")}<Override PartName="/xl/theme/theme1.xml" ContentType="application/vnd.openxmlformats-officedocument.theme+xml"/></Types>` },
+      { name: "[Content_Types].xml", data: `${X}<Types xmlns="${P}content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>${[["workbook", "sheet.main"], ["worksheets/sheet1", "worksheet"], ["styles", "styles"], ["sharedStrings", "sharedStrings"], ["tables/table1", "table"]].map(([f, t]) => `<Override PartName="/xl/${f}.xml" ContentType="${S}${t}+xml"/>`).join("")}<Override PartName="/xl/theme/theme1.xml" ContentType="application/vnd.openxmlformats-officedocument.theme+xml"/></Types>` },
       { name: "_rels/.rels", data: rel([["officeDocument", "xl/workbook.xml"]]) },
-      { name: "xl/workbook.xml", data: `${X}<workbook xmlns="${M}" xmlns:r="${R}"><bookViews><workbookView xWindow="240" yWindow="105" windowWidth="24000" windowHeight="12000"/></bookViews><sheets>${sheets.map(([k], i) => `<sheet name="${k}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join("")}</sheets><calcPr calcId="191028" fullCalcOnLoad="1"/></workbook>` },
-      { name: "xl/_rels/workbook.xml.rels", data: rel([...sheets.map((_, i) => ["worksheet", `worksheets/sheet${i + 1}.xml`]), ["theme", "theme/theme1.xml"], ["styles", "styles.xml"], ...(book ? [["sharedStrings", "sharedStrings.xml"]] : [])]) },
-      ...sheets.map(([, data], i) => ({ name: `xl/worksheets/sheet${i + 1}.xml`, data })),
-      ...(!book ? [] : [{ name: "xl/worksheets/_rels/sheet1.xml.rels", data: rel([["table", "../tables/table1.xml"]]) },
+      { name: "xl/workbook.xml", data: `${X}<workbook xmlns="${M}" xmlns:r="${R}"><bookViews><workbookView xWindow="240" yWindow="105" windowWidth="24000" windowHeight="12000"/></bookViews><sheets><sheet name="Doanh thu" sheetId="1" r:id="rId1"/></sheets><calcPr calcId="191028" fullCalcOnLoad="1"/></workbook>` },
+      { name: "xl/_rels/workbook.xml.rels", data: rel([["worksheet", "worksheets/sheet1.xml"], ["theme", "theme/theme1.xml"], ["styles", "styles.xml"], ["sharedStrings", "sharedStrings.xml"]]) },
+      { name: "xl/worksheets/sheet1.xml", data: sheet },
+      { name: "xl/worksheets/_rels/sheet1.xml.rels", data: rel([["table", "../tables/table1.xml"]]) },
       { name: "xl/tables/table1.xml", data: BOOK_PARTS.table.replace(/A1:K\d+/g, "A1:K" + last) },
-      { name: "xl/sharedStrings.xml", data: `${X}<sst xmlns="${M}" uniqueCount="${strings.length}">${strings.map(s => `<si><t xml:space="preserve">${esc(s)}</t></si>`).join("")}</sst>` }]),
-      { name: "xl/theme/theme1.xml", data: BOOK_PARTS.theme }, { name: "xl/styles.xml", data: BOOK_PARTS.styles }];
+      { name: "xl/theme/theme1.xml", data: BOOK_PARTS.theme }, { name: "xl/styles.xml", data: BOOK_PARTS.styles },
+      { name: "xl/sharedStrings.xml", data: `${X}<sst xmlns="${M}" uniqueCount="${strings.length}">${strings.map(s => `<si><t xml:space="preserve">${esc(s)}</t></si>`).join("")}</sst>` }];
   }
-  const blob = async p => new Blob([await Files.zip(p)], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
-  return { rows, build: d => blob(parts(rows(d))), everything: d => blob(everything(d)), schedule: (d, at) => blob(schedule(d, at)) };
+  return { rows, build: async d => new Blob([await Files.zip(parts(rows(d)))], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }) };
 })();
 
