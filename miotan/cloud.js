@@ -118,7 +118,10 @@ var Cloud = (function () {
   }
   // With "person", the customer and the trip are saved together, in one request.
   async function save(table, r, person, base) {
-    let moves; const out = await change(d => { const c = person && put(d, "customers", person), x = put(d, table, c ? { ...r, customer_id: c.id } : r, base); moves = [];
+    let moves; const ask = r; const out = await change(d => { r = ask;
+      // code "next": the trip's own code if it has one by now, else the next free number, worked out on the newest data
+      if (r.code === "next") { const has = row(d, "trips", r.id).code; r = { ...r, code: has || Math.max(0, ...d.trips.filter(t => !t.deleted).map(t => +t.code || 0)) + 1 }; }
+      const c = person && put(d, "customers", person), x = put(d, table, c ? { ...r, customer_id: c.id } : r, base); moves = [];
       for (const t of table === "trips" ? d.trips.filter(t => t.id === x.id || (c && t.customer_id === c.id)) : table === "customers" ? d.trips.filter(t => t.customer_id === x.id) : []) if (t.media_dir) { const w = folderName(d, t); if (w !== t.media_dir) { moves.push([t.media_dir, w]); t.media_dir = w; } }
       return x; });
     for (const [a, b] of moves) try { await OneDrive.patch((await OneDrive.info(`${HOME}/${a}`)).id, { name: b }); } catch (e) { console.warn("folder", e.message); }   // files are opened by id, so a missed rename loses nothing
@@ -206,7 +209,7 @@ var Cloud = (function () {
   async function act(a, t) {
     if (a === "contract") {
       const { r, g } = paper(t.id), blank = Object.keys(NEED).filter(k => !g[k]).map(k => NEED[k]); if (blank.length && !confirm(`Còn trống: ${blank.join(", ")}.\n\nVẫn tạo file?`)) return;
-      toast("Đang tạo hợp đồng…"); let name, c; try { name = `HDTX ${Files.safeName(g["Họ tên"])}.docx`; c = await Files.buildContract(await OneDrive.bytes(TEMPLATE), r, t.code); } catch (e) { throw e.status === 404 ? Error(`Không thấy "${TEMPLATE}" trong thư mục Miotan trên OneDrive`) : typeof e === "string" ? Error(e) : e; }
+      toast("Đang tạo hợp đồng…"); let name, c; try { name = `HDTX ${Files.safeName(g["Họ tên"])}.docx`; const tpl = await OneDrive.bytes(TEMPLATE); let code = row(data, "trips", t.id).code; if (!code && t.status !== "huy") code = (await save("trips", { id: t.id, code: "next" })).code; c = await Files.buildContract(tpl, r, code); } catch (e) { throw e.status === 404 ? Error(`Không thấy "${TEMPLATE}" trong thư mục Miotan trên OneDrive`) : typeof e === "string" ? Error(e) : e; }
       const m = await send(t.id, "hopdong", new File([c.blob], name)); await save("trips", { id: t.id, contract_at: hm() }); let show = m, bad = ""; toast("Đang tạo PDF…"); try { show = await toPdf(m); } catch (e) { bad = e.message; }
       await load(); viewer(show.id); return toast(bad ? `Đã lưu file Word. ${bad}, bấm «Tạo PDF» để thử lại` : "✓ Đã lưu hợp đồng Word và PDF vào chuyến");
     }
