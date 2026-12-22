@@ -6,9 +6,9 @@ var Cloud = (function () {
   const COLS = {
     customers: "name phone id_no id_date dob address contact lic_no lic_date lic_class note zalo",
     trips: "code customer_id status source start start_time end end_time days total deposit deposit_date collect wallet surcharge discount odo_start odo_end charge kept cancel_date delivery folder note unit_price cal_at msg_at paid_start etc_fee etc_list clean_fee over_fee media_dir contract_at cal_for",
-    ledger: "date category amount months trip_id note", media: "trip_id kind name file size added item" };
+    ledger: "date category amount months trip_id note", loan: "month own rent status note", media: "trip_id kind name file size added item" };
   for (const t in COLS) COLS[t] = COLS[t].split(" ");
-  const INTS = new Set("customer_id code days total deposit collect wallet surcharge discount odo_start odo_end charge kept amount trip_id unit_price size paid_start etc_fee clean_fee over_fee".split(" "));
+  const INTS = new Set("customer_id code days total deposit collect wallet surcharge discount odo_start odo_end charge kept amount trip_id unit_price size paid_start etc_fee clean_fee over_fee own rent".split(" "));
   let data = null, tag = "", etag = "", chain = Promise.resolve(), read = "";
   const p2 = v => String(v).padStart(2, "0"), stamp = () => vnNow();
   const hm = () => { const s = stamp(); return `${s.slice(11, 16)} ${s.slice(8, 10)}/${s.slice(5, 7)}`; };
@@ -23,16 +23,18 @@ var Cloud = (function () {
   const reach = async () => navigator.onLine && fetch("https://login.microsoftonline.com/favicon.ico?" + Date.now(), { mode: "no-cors", cache: "no-store", signal: AbortSignal.timeout(5000) }).then(() => true, () => false);
   const ro = () => role === "view" || off;
   async function goOff() {
-    const k = await kept(); if (!k) return false; data = k.d; read = k.at; named(data); off = true; document.documentElement.classList.add("off"); page(""); await gate(); nav(true);
+    const k = await kept(); if (!k) return false; data = withLoan(k.d); read = k.at; named(data); off = true; document.documentElement.classList.add("off"); page(""); await gate(); nav(true);
     if (!$("#off")) $("#main").insertAdjacentHTML("beforebegin", `<div id="off" class="warn" role="status"><span>Không có mạng. Chỉ xem, dữ liệu lúc ${esc(read)}.</span><button class="btn" data-cloud="on">Thử lại</button></div>`); await load(); return true;
   }
+  const withLoan = d => { if (d && !d.loan) d.loan = []; return d; };        // files written before the loan was tracked here
   const named = d => {
+    LOAN = (d.settings || {}).loan_total || 0;
     for (const l of d.ledger) if (l.category === "Giao xe") l.category = "Phí giao xe";            // its name until 22/12/2026
     if (d.settings) { d.settings.cats = [...new Set(d.settings.cats.map(c => c === "Giao xe" ? "Phí giao xe" : c))]; CATS = d.settings.cats; MONTHLY = d.settings.monthly; HELPER = d.settings.helper; } };
   addEventListener("online", async () => { if (off && await reach()) location.reload(); });
   async function pull() {
     const it = await OneDrive.info(FILE), r = await fetch(it["@microsoft.graph.downloadUrl"], { cache: "no-store" }); if (!r.ok) throw Error("Không đọc được dữ liệu");
-    const d = await r.json(); for (const t in COLS) if (!Array.isArray(d[t])) throw Error("File dữ liệu không đúng định dạng");
+    const d = withLoan(await r.json()); for (const t in COLS) if (!Array.isArray(d[t])) throw Error("File dữ liệu không đúng định dạng");
     data = d; tag = it.cTag; etag = it.eTag; read = hm().slice(0, 5); named(d); keep();
   }
   // ---- passcodes: kept in the data file, never in this public code. One opens everything, the other only shows. This is a screen lock; the Microsoft sign-in is what protects the data.
@@ -58,7 +60,7 @@ var Cloud = (function () {
       d.oncancel = e => e.preventDefault(); d.onclose = () => { if (d.isConnected) d.showModal(); }; d.showModal();
     });
   }
-  const LOCKED = '[data-cloud="backup"],[data-calok],[data-tidy],[data-do="newtrip"],[data-do="spend"],[data-do="earn"],[data-do="audit"],[data-do="newperson"],[data-edit],[data-step],[data-monthly],[data-act],[data-retry],[data-drop],[data-del],.pick,#view [data-r],#dlg footer .btn.p';
+  const LOCKED = '[data-cloud="backup"],[data-calok],[data-tidy],[data-do="newtrip"],[data-do="spend"],[data-do="earn"],[data-do="audit"],[data-do="loan"],[data-do="loantotal"],[data-do="newperson"],[data-edit],[data-step],[data-monthly],[data-act],[data-retry],[data-drop],[data-del],.pick,#view [data-r],#dlg footer .btn.p';
   addEventListener("click", e => { if (ro() && e.target.closest(LOCKED)) { e.preventDefault(); e.stopImmediatePropagation(); toast(off ? OFF : VIEW); } else if (off && e.target.closest("[data-media]")) { e.preventDefault(); e.stopImmediatePropagation(); toast("Ảnh, video và hợp đồng cần có mạng"); } }, true);
   // Apply one change to the newest copy. If another device saved in between, take its copy and apply the change again.
   const change = fn => off ? Promise.reject(Error(OFF)) : role !== "full" ? Promise.reject(Error(VIEW)) : chain = chain.catch(() => {}).then(async () => {
@@ -74,16 +76,20 @@ var Cloud = (function () {
     throw err && !err.status ? Error("Mất kết nối, chưa lưu được. Hãy thử lại") : err;
   });
   // ---- "Doanh thu Miotan.xlsx": rewritten from the data after every change, and on opening if it is older than the data
-  const BOOK = "Doanh thu Miotan.xlsx", LAYOUT = "3"; let bookTimer, bookUrl = "", bookText = "";
+  const BOOK = "Doanh thu Miotan.xlsx", LOANBOOK = "Trả nợ mua xe.xlsx", LAYOUT = "4"; let bookTimer, bookUrl = "", bookText = "", loanUrl = "";
   const bookLine = () => `<p class="mut" id="book">${bookUrl ? `<a href="${esc(bookUrl)}" target="_blank" style="color:var(--acc)">${BOOK}</a>` : BOOK}${bookText}</p>`;
+  const loanLine = () => `<p class="mut" id="lbook">${loanUrl ? `<a href="${esc(loanUrl)}" target="_blank" style="color:var(--acc)">${LOANBOOK}</a>` : LOANBOOK}: Miotan tự cập nhật trong OneDrive</p>`;
+  const loanSay = it => { if (it && it.webUrl) loanUrl = it.webUrl; const e = $("#lbook"); if (e) e.outerHTML = loanLine(); };
   const bookSay = (it, t) => { if (it && it.webUrl) bookUrl = it.webUrl; bookText = t; const e = $("#book"); if (e) e.outerHTML = bookLine(); };
   const bookLater = (ms = 1500) => { clearTimeout(bookTimer); bookTimer = setTimeout(() => writeBook().catch(e => { console.warn("book", e.message); if (e instanceof OneDrive.SignIn) return; bookSay(null, e.status === 423 || e.status === 409 ? ": đang mở ở nơi khác nên chưa cập nhật. Đóng file, Miotan sẽ tự thử lại." : ": chưa cập nhật được, sẽ tự thử lại."); bookLater(60000); }), ms); };
   async function writeBook() {
     if (!data || role !== "full" || (await OneDrive.info(FILE)).cTag !== tag) return;                 // another device has saved since; it writes the book itself
     const now = tag, file = new File([await Book.build(data)], BOOK); if (now !== tag) return bookLater();
+    if (LOAN || data.loan.some(r => !r.deleted)) { const lf = new File([await Book.buildLoan(data)], LOANBOOK); if (now !== tag) return bookLater(); loanSay(await OneDrive.putFile(LOANBOOK, lf)); }
     bookSay(await OneDrive.putFile(BOOK, file), `: tự cập nhật lúc ${hm().slice(0, 5)}`); localStorage.setItem("miotan-book", LAYOUT);
   }
   async function checkBook() {
+    if (LOAN) OneDrive.info(LOANBOOK).then(loanSay, () => {});
     try { const [b, f] = await Promise.all([OneDrive.info(BOOK), OneDrive.info(FILE)]); if (b.lastModifiedDateTime < f.lastModifiedDateTime || localStorage.getItem("miotan-book") !== LAYOUT) return bookLater(0);      // also once per device after the layout changes
       const s = new Date(Date.parse(b.lastModifiedDateTime) + 7 * 3600000).toISOString(); bookSay(b, `: tự cập nhật lúc ${s.slice(11, 16)} ${s.slice(8, 10)}/${s.slice(5, 7)}`); }
     catch (e) { if (e.status === 404) bookLater(0); }
@@ -91,11 +97,11 @@ var Cloud = (function () {
   const backup = async (d, day) => { for (let i = 0; i < 5; i++) try { await OneDrive.write(`Backup/miotan-${day}.json`, d); return prune(); } catch (e) { console.warn("backup", e.message); await new Promise(r => setTimeout(r, 3000 * 2 ** i)); } };      // the copy from before today's first change
   // ---- going back to an earlier day. Today's data is kept in its own backup first, so this can be undone the same way.
   async function backups() { return (await OneDrive.list("Backup")).filter(f => /^(miotan|truoc-khoi-phuc)-[\d-]+\.json$/.test(f.name)).map(f => { const m = f.name.match(/(\d{4})-(\d\d)-(\d\d)(?:-(\d\d)(\d\d))?/), safe = f.name[0] === "t"; return { name: f.name, key: m[0], label: safe ? `Trước khi khôi phục, ${m[4]}:${m[5]} ngày ${m[3]}/${m[2]}/${m[1]}` : `Đầu ngày ${m[3]}/${m[2]}/${m[1]}` }; }).sort((a, b) => a.key < b.key ? 1 : -1); }
-  async function peek(name) { const d = await OneDrive.read("Backup/" + name); for (const t in COLS) if (!Array.isArray(d[t])) throw Error("Bản sao lưu bị hỏng"); return Object.fromEntries(Object.keys(COLS).map(t => [t, d[t].filter(r => !r.deleted)])); }
+  async function peek(name) { const d = withLoan(await OneDrive.read("Backup/" + name)); for (const t in COLS) if (!Array.isArray(d[t])) throw Error("Bản sao lưu bị hỏng"); return Object.fromEntries(Object.keys(COLS).map(t => [t, d[t].filter(r => !r.deleted)])); }
   async function restore(name) {
-    if (off) throw Error(OFF); if (role !== "full") throw Error(VIEW); const old = await OneDrive.read("Backup/" + name); for (const t in COLS) if (!Array.isArray(old[t])) throw Error("Bản sao lưu bị hỏng");
+    if (off) throw Error(OFF); if (role !== "full") throw Error(VIEW); const old = await OneDrive.read("Backup/" + name), loan = old.loan; withLoan(old); for (const t in COLS) if (!Array.isArray(old[t])) throw Error("Bản sao lưu bị hỏng");
     await chain.catch(() => {}); await pull(); const s = stamp(); await OneDrive.write(`Backup/truoc-khoi-phuc-${s.slice(0, 10)}-${s.slice(11, 13)}${s.slice(14, 16)}.json`, data);
-    await change(d => { const now = structuredClone({ trips: d.trips, media: d.media }); for (const t of ["customers", "trips", "ledger"]) d[t] = structuredClone(old[t]);
+    await change(d => { const now = structuredClone({ trips: d.trips, media: d.media }); for (const t of ["customers", "trips", "ledger"]) d[t] = structuredClone(old[t]); if (loan) d.loan = structuredClone(loan);
       for (const t of d.trips) { const n = now.trips.find(x => x.id === t.id); if (n && n.media_dir) t.media_dir = n.media_dir; }          // folders in OneDrive keep today's names
       d.media = [...now.media.filter(m => d.trips.some(t => t.id === m.trip_id)), ...old.media.filter(m => !now.media.some(x => x.id === m.id))]; });     // photos and videos are never undone
     return { ok: true };
@@ -107,6 +113,7 @@ var Cloud = (function () {
     let x = r.id && row(d, table, r.id); if (r.id && !x) throw no("Không tìm thấy dòng cần sửa"); if (x && x.deleted) throw no("Mục này đã bị xoá ở máy khác");
     if (x && base) { const clash = Object.keys(base).filter(k => k in r && !eq(x[k], base[k]) && !eq(x[k], r[k])); if (clash.length) throw no("Máy khác vừa sửa cùng một ô", { clash: clash.map(k => ({ k, theirs: x[k], mine: r[k] })) }); }
     if (table === "trips" && r.code && (!x || !eq(x.code, r.code)) && d.trips.some(t => !t.deleted && t !== x && t.code === +r.code)) throw no(`Mã chuyến ${r.code} vừa được dùng ở máy khác. Làm mới rồi chọn mã khác`);
+    if (table === "loan" && r.month && d.loan.some(y => !y.deleted && y !== x && y.month === r.month)) throw no(`Tháng ${r.month.slice(5)}/${r.month.slice(0, 4)} đã có rồi, hãy sửa dòng đó`);
     if (!x) { x = { id: Math.max(0, ...d[table].map(y => y.id)) + 1, ...Object.fromEntries(COLS[table].map(k => [k, null])), deleted: 0 }; d[table].push(x); }
     for (const k of COLS[table]) if (k in r) { const v = r[k]; x[k] = v === "" || v == null ? null : INTS.has(k) ? Math.trunc(Number(v)) : String(v); if (Number.isNaN(x[k])) throw Object.assign(Error(`Số không hợp lệ: ${v}`), { status: 400 }); }
     x.updated = stamp(); return { ...x };
@@ -371,7 +378,7 @@ var Cloud = (function () {
     const say = (t, bad) => { const x = $("#is"); x.textContent = t; x.className = bad ? "bad" : ""; }, inp = $("#imp"), nf = s => s.normalize("NFC"); inp.disabled = importing = true; let lock; try { lock = await navigator.wakeLock.request("screen"); } catch {}
     try {
       const at = new Map(list.map(f => [nf(f.webkitRelativePath.split("/").slice(1).join("/")), f])), src = at.get(FILE); if (!src) throw Error(`Thư mục này không có ${FILE}`);
-      const d = JSON.parse(await src.text()); for (const t in COLS) if (!Array.isArray(d[t])) throw Error("File dữ liệu không đúng định dạng");
+      const d = withLoan(JSON.parse(await src.text())); for (const t in COLS) if (!Array.isArray(d[t])) throw Error("File dữ liệu không đúng định dạng");
       try { await OneDrive.info(FILE); throw Error("OneDrive đã có dữ liệu Miotan, không ghi đè"); } catch (e) { if (e.status !== 404) throw e; }
       const jobs = d.media.map(m => { const t = d.trips.find(t => t.id === m.trip_id), dir = `${HOME}/${t.media_dir}/${SUB[m.kind]}`; return { m, dir, f: at.get(nf(`${dir}/${m.file}`)) }; }), lost = jobs.filter(j => !j.f || j.f.size !== j.m.size); if (lost.length) throw Error(`Thiếu ${lost.length} file trong thư mục, ví dụ ${lost[0].m.file}. Chưa chuyển gì.`);
       const tpl = at.get(TEMPLATE); if (!tpl) throw Error(`Thư mục này không có ${TEMPLATE}`);
@@ -390,8 +397,9 @@ var Cloud = (function () {
     if (path === "/api/save") return save(b.table, b.row, b.person, b.base);
     if (path === "/api/codes") return change(d => { if (![b.full, b.view].every(x => /^\d{4}$/.test(x)) || b.full === b.view) throw Object.assign(Error("Mã phải là 4 số và khác nhau"), { status: 400 }); d.settings = { ...d.settings, codes: { full: b.full, view: b.view } }; return { ok: true }; });
     if (path === "/api/calfor") return change(d => { for (const x of b.list) { const t = row(d, "trips", x.id); if (t && !t.deleted) t.cal_for = x.cal_for; } return { ok: true }; });       // events seen in Apple Calendar
+    if (path === "/api/loan") return change(d => { d.settings = { ...d.settings, loan_total: b.total }; return { ok: true }; });
     if (path === "/api/delete") return remove(b.table, b.id, b.undo);
     throw Error("Chức năng này chỉ có trên máy Mac");
   }
-  return { check, tidy, gone, api, backups, peek, restore, send, src, docButtons, act, texts, start, foot, bookLine, viewOnly: ro };
+  return { check, tidy, gone, api, backups, peek, restore, send, src, docButtons, act, texts, start, foot, bookLine, loanLine, viewOnly: ro };
 })();

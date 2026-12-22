@@ -127,5 +127,7 @@ var Calc = (function () {
     const text = plain(fields.join(" ")), digits = fields.map(f => String(f == null ? "" : f).replace(/[ .]/g, "")).join(" ");
     return plain(q).split(/\s+/).filter(Boolean).every(w => text.includes(w) || (/^\d{3,}$/.test(w) && digits.includes(w)));
   }
-  return { n, forTrip, RATE, KM_DAY, OVER, overKm, mioto, pickup, paidStart, left, income, full, revenue, paid, fundLines, fund, months, chargeFor, overlaps, daysFor, checkTrip, checkPerson, jobs, calKey, calOld, parseCal, compareCal, plain, matches, NOT_CAR };
+  // The loan: one row per month, oldest first, with what is left after it. A month not paid yet does not lower the balance.
+  const loan = (rows, total) => { let left = n(total), own = 0, rent = 0, paid = 0; const list = rows.filter(r => !r.deleted).sort((a, b) => a.month < b.month ? -1 : 1).map(r => { if (r.status === "DONE") { own += n(r.own); rent += n(r.rent); left -= n(r.own) + n(r.rent); paid++; } return { ...r, left }; }); return { list, total: n(total), own, rent, paid: own + rent, left, months: paid }; };
+  return { loan, n, forTrip, RATE, KM_DAY, OVER, overKm, mioto, pickup, paidStart, left, income, full, revenue, paid, fundLines, fund, months, chargeFor, overlaps, daysFor, checkTrip, checkPerson, jobs, calKey, calOld, parseCal, compareCal, plain, matches, NOT_CAR };
 })();
