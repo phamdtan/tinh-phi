@@ -118,9 +118,10 @@ async function remove(table, id, what) {
   if (!sureDelete(table, id, what)) return; if ($("#view").open) $("#view").close();
   const d = $("#dlg"), t = table === "trips" && D.trips.find(x => x.id === id), here = t && view === "trip/" + id, y = scrollY; d.inert = true;
   try {
-    await api("/api/delete", { table, id }); d.close();
+    const r = await api("/api/delete", { table, id }); d.close();
     if (t) { for (let i = UP.length; i--;) if (UP[i].trip === id) UP.splice(i, 1); }
     if (here) { F.tab = LIVE(t) ? "now" : "old"; leave(); } await load(); if (here) { scrollTo(0, 0); enter(); } else scrollTo(0, y);
+    if (r && r.gone) return toast(`✓ Đã bỏ ${what} khỏi danh sách. File không còn trong OneDrive`);
     toast("✓ Đã xoá " + what, "Hoàn tác", async () => { try { await api("/api/delete", { table, id, undo: true }); const y = scrollY; await load(); here ? go("trip/" + id) : scrollTo(0, y); toast("✓ Đã khôi phục " + what); } catch (x) { toast("Lỗi: " + x.message); } });
   } catch (x) { toast("Lỗi: " + x.message); } finally { d.inert = false; }
 }

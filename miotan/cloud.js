@@ -128,12 +128,16 @@ var Cloud = (function () {
     return out;
   }
   async function remove(table, id, undo) {
-    const m = table === "media" && row(data, "media", id);
+    const m = table === "media" && row(data, "media", id); let gone = false;
     if (m && m.item) {
       const t = row(data, "trips", m.trip_id), to = undo ? await OneDrive.info(`${HOME}/${t.media_dir}/${SUB[m.kind]}`) : await OneDrive.folder(TRASH);
-      try { await OneDrive.patch(m.item, { parentReference: { id: to.id }, name: undo ? m.file : `${m.id}_${m.file}` }); } catch (e) { if (e.status !== 404) throw e; }
+      try { await OneDrive.patch(m.item, { parentReference: { id: to.id }, name: undo ? m.file : `${m.id}_${m.file}` }); }
+      catch (e) {      // refused: if the file is no longer in its folder it was deleted in OneDrive itself, so only the list needs cleaning. Any other error is a real one.
+        if (undo || !(e.status >= 400 && e.status < 500) || [401, 403, 429].includes(e.status)) throw e;
+        if ((await OneDrive.list(`${HOME}/${t.media_dir}/${SUB[m.kind]}`)).some(f => f.id === m.item)) throw e; gone = true;
+      }
     }
-    await change(d => { const x = row(d, table, id); x.deleted = undo ? 0 : 1; x.updated = stamp(); }); return { ok: true };
+    await change(d => { const x = row(d, table, id); x.deleted = undo ? 0 : 1; x.updated = stamp(); }); return { ok: true, gone };
   }
   async function send(trip, kind, file, onp) {
     if (off) throw Error(OFF); if (role !== "full") throw Error(VIEW);
