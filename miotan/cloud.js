@@ -226,7 +226,47 @@ var Cloud = (function () {
     let b; for (let i = 0; ; i++) try { b = await OneDrive.pdf(m.item); break; } catch (e) { if (i > 2 || e instanceof OneDrive.SignIn) throw e; await new Promise(r => setTimeout(r, 1500 * (i + 1))); }      // a new file can take OneDrive a moment
     return send(m.trip_id, "hopdong", new File([b], m.name.replace(/\.docx$/i, "") + ".pdf", { type: "application/pdf" }));
   }
+  // ---- Share Trip Info: everything the person handing over the car needs, through the share sheet
+  function tripText(id) {
+    const t = row(data, "trips", id), p = row(data, "customers", t.customer_id) || {}, L = [], add = (l, v) => { if (v != null && v !== "") L.push(`${l}: ${v}`); }, head = h => L.push("", h), m = v => v == null || v === "" ? null : vnd(v), known = t.collect != null, sum = v => known ? vnd(v) : "Chưa rõ";
+    L.push(`${t.code ? `CHUYẾN ${t.code}` : "CHUYẾN"} · ${t.source === "mioto" ? "Mioto" : "Trực tiếp"}${t.status === "huy" ? " · ĐÃ HUỶ" : ""}`);
+    head("KHÁCH"); add("Họ tên", p.name || "Chưa rõ"); add("SĐT", p.phone || "Chưa rõ"); add("Zalo", p.zalo); add("Số CCCD", p.id_no); add("Ngày cấp CCCD", p.id_date); add("Ngày sinh", p.dob); add("Số GPLX", p.lic_no); add("Ngày cấp GPLX", p.lic_date); add("Hạng", p.lic_class); add("Địa chỉ thường trú", p.address); add("Địa chỉ liên lạc", p.contact);
+    head("THỜI GIAN"); add("Nhận xe", when(t.start, t.start_time)); add("Trả xe", when(t.end, t.end_time)); add("Số ngày thuê", t.days); add("Địa chỉ giao xe", t.delivery || "184 Nguyễn Xí, Bình Thạnh, TP.HCM");
+    head("TIỀN"); add("Đơn giá", t.unit_price ? vnd(t.unit_price) + "/ngày" : null); add("Thành tiền", m(t.total)); add(depL(t.source, t.status), m(t.deposit)); add("Thanh toán khi nhận xe", m(t.collect)); if (t.surcharge) add("Phụ thu giao sớm/trả muộn", vnd(t.surcharge)); if (t.discount) add("Giảm giá", "-" + vnd(t.discount)); if (t.source === "mioto") add("Số tiền cộng ví chủ xe", m(t.wallet));
+    if (t.status === "moi" || t.status === "coc") add("=> THU KHI GIAO XE", sum(Calc.pickup(t)));
+    else if (t.status !== "huy") { add("Đã thu khi giao xe", sum(Calc.paidStart(t))); add(t.status === "xong" ? "Đã thu khi trả xe" : "=> TIỀN THUÊ CÒN THU KHI TRẢ XE", sum(Calc.left(t))); }
+    head("KM VÀ PHÍ"); add("Giới hạn", t.days ? `${dots(Calc.KM_DAY * t.days)} km` : null); add("Phí sạc", t.charge != null ? vnd(t.charge) : `${vnd(Calc.RATE)}/km đã đi, thu khi trả xe`); add("ODO nhận", t.odo_start ? dots(t.odo_start) + " km" : null); add("ODO trả", t.odo_end ? dots(t.odo_end) + " km" : null); if (t.over_fee) add("Phí vượt giới hạn", vnd(t.over_fee)); if (t.etc_fee) add("ETC", vnd(t.etc_fee)); if (t.clean_fee) add("Phí vệ sinh", vnd(t.clean_fee));
+    return L.join("\n");
+  }
+  // ID and rental photos, and the newest PDF contract, are ticked. Without a PDF, photos of a paper contract are.
+  function tripFiles(id) {
+    const all = data.media.filter(m => m.trip_id === id && !m.deleted && m.item), con = all.filter(m => m.kind === "hopdong").sort((a, b) => b.id - a.id), pdf = con.find(m => /\.pdf$/i.test(m.file)), doc = con.find(m => /\.docx?$/i.test(m.file)), pic = m => IMG.test(m.file);
+    return { list: [...all.filter(m => m.kind === "giayto").map(m => ({ m, on: true })), ...con.map(m => ({ m, on: pdf ? m === pdf : pic(m) }))], warn: pdf ? doc && doc.id > pdf.id ? "Có file Word mới hơn hợp đồng PDF. Kiểm tra lại PDF trước khi gửi." : "" : con.some(pic) ? "" : "Chưa có hợp đồng PDF. Bấm «Hợp đồng» ở trang chuyến để tạo trước." };
+  }
+  async function fileOf(m, name) {
+    let f = blobs.get(m.id); const heic = HEIC.test(m.file);
+    if (!f || heic) { const u = heic ? await address(m.id, true) : (await OneDrive.item(m.item))["@microsoft.graph.downloadUrl"], r = await fetch(u); if (!u || !r.ok) throw Error(); f = await r.blob(); if (!heic) blobs.set(m.id, f); }
+    const e = heic ? "jpg" : m.file.split(".").pop().toLowerCase(), type = { pdf: "application/pdf", png: "image/png", webp: "image/webp", gif: "image/gif", docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", doc: "application/msword" }[e] || "image/jpeg";
+    return new File([f], `${name}.${e}`, { type });
+  }
+  function shareTrip(id) {
+    const text = tripText(id), { list, warn } = tripFiles(id), d = document.createElement("dialog"), q = s => d.querySelector(s), can = !!navigator.share; let k = 0;
+    for (const x of list) x.name = x.m.kind === "giayto" ? `Giay to ${++k}` : (x.m.name || "Hop dong").replace(/\.[^.]+$/, "");
+    d.className = "share"; d.setAttribute("aria-label", "Share Trip Info"); d.innerHTML = `<form><header><h1>Share Trip Info</h1><button type="button" class="btn" data-x>Đóng</button></header>
+      <div class="sec"><h2>1. Thông tin chuyến</h2><pre>${esc(text)}</pre><div class="links">${can ? '<button type="button" class="btn p" data-t>Gửi thông tin</button>' : ""}<button type="button" class="btn" data-copy>Copy</button></div></div>
+      <div class="sec"><h2>2. Giấy tờ và hợp đồng</h2>${warn ? `<div class="warn">${warn}</div>` : ""}${list.length ? `<div class="ask">${list.map((x, i) => `<label><input type="checkbox" data-i="${i}" ${x.on ? "checked" : ""}><span>${esc(x.name)} <small class="mut">${docTagOf(x.m)}</small></span><small data-s="${i}"></small></label>`).join("")}</div><button type="button" class="btn p" data-f disabled>Đang tải…</button>` : '<p class="mut">Chuyến này chưa có ảnh giấy tờ hay hợp đồng.</p>'}</div>
+      <p class="mut">Có số giấy tờ và ảnh CCCD, GPLX của khách. Kiểm tra đúng người nhận trước khi gửi.</p></form>`;
+    const send = o => navigator.share(o).catch(e => e.name === "AbortError" || toast("Không mở được bảng chia sẻ"));
+    const upd = () => { const b = q("[data-f]"); if (!b) return; const on = list.filter(x => x.on), wait = on.filter(x => !x.file).length, fs = on.map(x => x.file), ok = !wait && fs.length && navigator.canShare && navigator.canShare({ files: fs }); b.disabled = !ok; b.textContent = !on.length ? "Chọn file để gửi" : wait ? `Đang tải ${on.length - wait}/${on.length}…` : ok ? `Gửi ${on.length} file` : "Trình duyệt này không gửi được file, dùng iPhone"; };
+    const get = async x => { if (x.file || x.busy) return; const i = list.indexOf(x), s = q(`[data-s="${i}"]`); x.busy = true; s.textContent = "…"; try { x.file = await fileOf(x.m, x.name); s.textContent = ""; } catch { x.on = false; q(`[data-i="${i}"]`).checked = false; s.textContent = "Không tải được"; s.className = "bad"; } x.busy = false; if (d.isConnected) upd(); };
+    d.addEventListener("change", e => { const x = list[e.target.dataset.i]; if (!x) return; x.on = e.target.checked; upd(); if (x.on) get(x); });
+    if (can) q("[data-t]").onclick = () => send({ text }); q("[data-copy]").onclick = async () => { try { await navigator.clipboard.writeText(text); toast("✓ Đã copy"); } catch { toast("Không copy được"); } };
+    if (q("[data-f]")) q("[data-f]").onclick = () => send({ files: list.filter(x => x.on).map(x => x.file) });
+    q("form").onsubmit = e => e.preventDefault(); q("[data-x]").onclick = () => d.close(); d.onclose = () => d.remove(); document.body.append(d); d.showModal(); upd(); list.filter(x => x.on).forEach(get);
+  }
+  const docTagOf = m => /\.pdf$/i.test(m.file) ? "PDF" : /\.docx?$/i.test(m.file) ? "Word" : "Ảnh";
   async function act(a, t) {
+    if (a === "share") return shareTrip(t.id);
     if (a === "contract") {
       const { r, g } = paper(t.id), blank = Object.keys(NEED).filter(k => !g[k]).map(k => NEED[k]); if (blank.length && !await ask(`Còn trống: ${blank.join(", ")}.\n\nVẫn tạo file?`)) return;
       toast("Đang tạo hợp đồng…"); let name, c; try { name = `HDTX ${Files.safeName(g["Họ tên"])}.docx`; const tpl = await OneDrive.bytes(TEMPLATE); let code = row(data, "trips", t.id).code; if (!code && t.status !== "huy") code = (await save("trips", { id: t.id, code: "next" })).code; c = await Files.buildContract(tpl, r, code); } catch (e) { throw e.status === 404 ? Error(`Không thấy "${TEMPLATE}" trong thư mục Miotan trên OneDrive`) : typeof e === "string" ? Error(e) : e; }
