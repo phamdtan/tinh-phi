@@ -60,17 +60,18 @@ var Cloud = (function () {
     throw err && !err.status ? Error("Mất kết nối, chưa lưu được. Hãy thử lại") : err;
   });
   // ---- "Doanh thu Miotan.xlsx": rewritten from the data after every change, and on opening if it is older than the data
-  const BOOK = "Doanh thu Miotan.xlsx"; let bookTimer, bookUrl = "", bookText = "";
+  const BOOK = "Doanh thu Miotan.xlsx", LAYOUT = "2"; let bookTimer, bookUrl = "", bookText = "";
   const bookLine = () => `<p class="mut" id="book">${bookUrl ? `<a href="${esc(bookUrl)}" target="_blank" style="color:var(--acc)">${BOOK}</a>` : BOOK}${bookText}</p>`;
   const bookSay = (it, t) => { if (it && it.webUrl) bookUrl = it.webUrl; bookText = t; const e = $("#book"); if (e) e.outerHTML = bookLine(); };
   const bookLater = (ms = 1500) => { clearTimeout(bookTimer); bookTimer = setTimeout(() => writeBook().catch(e => { console.warn("book", e.message); if (e instanceof OneDrive.SignIn) return; bookSay(null, e.status === 423 || e.status === 409 ? ": đang mở ở nơi khác nên chưa cập nhật. Đóng file, Miotan sẽ tự thử lại." : ": chưa cập nhật được, sẽ tự thử lại."); bookLater(60000); }), ms); };
   async function writeBook() {
     if (!data || role !== "full" || (await OneDrive.info(FILE)).cTag !== tag) return;                 // another device has saved since; it writes the book itself
     const now = tag, file = new File([await Book.build(data)], BOOK); if (now !== tag) return bookLater();
-    bookSay(await OneDrive.putFile(BOOK, file), `: tự cập nhật lúc ${hm().slice(0, 5)}`);
+    bookSay(await OneDrive.putFile(BOOK, file), `: tự cập nhật lúc ${hm().slice(0, 5)}`); localStorage.setItem("miotan-book", LAYOUT);
   }
   async function checkBook() {
-    try { const [b, f] = await Promise.all([OneDrive.info(BOOK), OneDrive.info(FILE)]); if (b.lastModifiedDateTime < f.lastModifiedDateTime) return bookLater(0); const s = new Date(Date.parse(b.lastModifiedDateTime) + 7 * 3600000).toISOString(); bookSay(b, `: tự cập nhật lúc ${s.slice(11, 16)} ${s.slice(8, 10)}/${s.slice(5, 7)}`); }
+    try { const [b, f] = await Promise.all([OneDrive.info(BOOK), OneDrive.info(FILE)]); if (b.lastModifiedDateTime < f.lastModifiedDateTime || localStorage.getItem("miotan-book") !== LAYOUT) return bookLater(0);      // also once per device after the layout changes
+      const s = new Date(Date.parse(b.lastModifiedDateTime) + 7 * 3600000).toISOString(); bookSay(b, `: tự cập nhật lúc ${s.slice(11, 16)} ${s.slice(8, 10)}/${s.slice(5, 7)}`); }
     catch (e) { if (e.status === 404) bookLater(0); }
   }
   const prune = async () => { try { const a = (await OneDrive.list("Backup")).filter(f => /^miotan-\d{4}-\d\d-\d\d\.json$/.test(f.name)).sort((a, b) => a.name < b.name ? 1 : -1); for (const f of a.slice(30)) await OneDrive.remove(f.id); } catch {} };
