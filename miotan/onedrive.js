@@ -49,7 +49,11 @@ var OneDrive = (function () {
   const putFile = (path, blob) => call(at(path) + "/content", { method: "PUT", headers: { "Content-Type": blob.type || "application/octet-stream" }, body: blob });
   const ITEM = "https://graph.microsoft.com/v1.0/me/drive/items/", item = (id, x = "") => call(ITEM + id + x);
   const patch = (id, body) => call(ITEM + id, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-  async function folder(name) { try { return await call(ROOT + "/children", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name, folder: {}, "@microsoft.graph.conflictBehavior": "fail" }) }); } catch (e) { if (e.status === 409) return info(name); throw e; } }
+// A folder in the app's own folder, made if missing. OneDrive refuses ("Invalid request") to create one through the special "approot" address, so it goes through that folder's id.
+  async function folder(name) {
+    try { return await info(name); } catch (e) { if (e.status !== 404) throw e; }
+    try { return await call(ITEM + (await info("")).id + "/children", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name, folder: {}, "@microsoft.graph.conflictBehavior": "fail" }) }); } catch (e) { if (e.status === 409) return info(name); throw e; }
+  }
   const bytes = async path => { const r = await fetch((await info(path))["@microsoft.graph.downloadUrl"], { cache: "no-store" }); if (!r.ok) throw Error("Không đọc được file"); return r.arrayBuffer(); };
   // Word → PDF, made by Microsoft's own converter so it looks as it does in Word (iPhone's converter loses the layout)
   const pdf = async id => { const r = await fetch(ITEM + id + "/content?format=pdf", { headers: { Authorization: "Bearer " + await access() } }); if (!r.ok) throw Object.assign(Error("OneDrive chưa tạo được PDF"), { status: r.status }); const b = await r.blob(); if (await b.slice(0, 5).text() !== "%PDF-") throw Error("OneDrive chưa tạo được PDF"); return b; };
