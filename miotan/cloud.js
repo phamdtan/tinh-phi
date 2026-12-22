@@ -53,8 +53,8 @@ var Cloud = (function () {
       try {
         if (i) { await new Promise(r => setTimeout(r, 400 * i)); await pull(); if ((data.ops || []).includes(op)) return out; }     // it had been saved; only the answer was lost
         const next = structuredClone(data); out = fn(next); next.ops = [...(next.ops || []), op].slice(-20); next.saved = stamp();
-        const day = stamp().slice(0, 10); if (data.backup !== day) { await OneDrive.write(`Backup/miotan-${day}.json`, data); next.backup = day; prune(); }
-        const it = await OneDrive.write(FILE, next, etag); data = next; tag = it.cTag; etag = it.eTag; read = hm().slice(0, 5); bookLater(); return out;
+        const day = stamp().slice(0, 10), old = data.backup !== day && data; next.backup = day;
+        const it = await OneDrive.write(FILE, next, etag); if (old) backup(old, day); data = next; tag = it.cTag; etag = it.eTag; read = hm().slice(0, 5); bookLater(); return out;
       } catch (e) { err = e; if (e instanceof OneDrive.SignIn || (e.status && e.status !== 412 && e.status !== 409 && e.status !== 429 && e.status < 500)) throw e; }
     }
     throw err && !err.status ? Error("Mất kết nối, chưa lưu được. Hãy thử lại") : err;
@@ -74,6 +74,7 @@ var Cloud = (function () {
       const s = new Date(Date.parse(b.lastModifiedDateTime) + 7 * 3600000).toISOString(); bookSay(b, `: tự cập nhật lúc ${s.slice(11, 16)} ${s.slice(8, 10)}/${s.slice(5, 7)}`); }
     catch (e) { if (e.status === 404) bookLater(0); }
   }
+  const backup = async (d, day) => { for (let i = 0; i < 5; i++) try { await OneDrive.write(`Backup/miotan-${day}.json`, d); return prune(); } catch (e) { console.warn("backup", e.message); await new Promise(r => setTimeout(r, 3000 * 2 ** i)); } };      // the copy from before today's first change
   const prune = async () => { try { const a = (await OneDrive.list("Backup")).filter(f => /^miotan-\d{4}-\d\d-\d\d\.json$/.test(f.name)).sort((a, b) => a.name < b.name ? 1 : -1); for (const f of a.slice(30)) await OneDrive.remove(f.id); } catch {} };
   function put(d, table, r) {
     let x = r.id && row(d, table, r.id); if (r.id && !x) throw Object.assign(Error("Không tìm thấy dòng cần sửa"), { status: 400 });
@@ -88,9 +89,10 @@ var Cloud = (function () {
     const s = w.normalize("NFC").replace(/[\\/:*?"<>|#%\x00-\x1f]/g, " ").replace(/\s+/g, " ").replace(/^[ .]+|[ .]+$/g, "");
     return d.trips.some(x => x.id !== t.id && x.media_dir === s) ? `${s} (${t.id})` : s;
   }
-  async function save(table, r) {
-    let moves; const out = await change(d => { const x = put(d, table, r); moves = [];
-      for (const t of table === "trips" ? [row(d, "trips", x.id)] : table === "customers" ? d.trips.filter(t => t.customer_id === x.id) : []) if (t.media_dir) { const w = folderName(d, t); if (w !== t.media_dir) { moves.push([t.media_dir, w]); t.media_dir = w; } }
+  // With "person", the customer and the trip are saved together, in one request.
+  async function save(table, r, person) {
+    let moves; const out = await change(d => { const c = person && put(d, "customers", person), x = put(d, table, c ? { ...r, customer_id: c.id } : r); moves = [];
+      for (const t of table === "trips" ? d.trips.filter(t => t.id === x.id || (c && t.customer_id === c.id)) : table === "customers" ? d.trips.filter(t => t.customer_id === x.id) : []) if (t.media_dir) { const w = folderName(d, t); if (w !== t.media_dir) { moves.push([t.media_dir, w]); t.media_dir = w; } }
       return x; });
     for (const [a, b] of moves) try { await OneDrive.patch((await OneDrive.info(`${HOME}/${a}`)).id, { name: b }); } catch (e) { console.warn("folder", e.message); }   // files are opened by id, so a missed rename loses nothing
     return out;
@@ -207,10 +209,11 @@ var Cloud = (function () {
   // ---- opening the app
   const nav = on => document.querySelector("nav").style.display = on ? "" : "none";
   const page = h => { nav(false); document.body.className = ""; $("#main").innerHTML = `<div class="trip"><h1 style="margin:20px 0 14px">Miotan</h1>${h}</div>`; };
+  const WAIT = '<p class="mut" role="status">Đang mở dữ liệu…</p><div class="sk"></div><div class="sk"></div><div class="sk"></div>';
   function login(msg) { page(`${msg ? `<div class="warn">${esc(msg)}</div>` : ""}<div class="sec"><p style="margin-top:0">Đăng nhập tài khoản Microsoft cá nhân đang chứa dữ liệu Miotan.</p><button class="btn p" id="in">Đăng nhập OneDrive</button></div>`); $("#in").onclick = () => OneDrive.signIn(); }
   async function start() {
     if (navigator.serviceWorker) navigator.serviceWorker.register("../sw.js").catch(() => {});
-    page('<p class="mut">Đang mở dữ liệu…</p>'); let ok; try { ok = await OneDrive.start(); } catch (e) { return login(e.message); } if (!ok) return login();
+    page(WAIT); let ok; try { ok = await OneDrive.start(); } catch (e) { return login(e.message); } if (!ok) return login();
     let tried = false; try { tried = !!sessionStorage.getItem("miotan-quiet"); sessionStorage.removeItem("miotan-quiet"); } catch {}
     if (OneDrive.age() > 8 && !tried) { try { sessionStorage.setItem("miotan-quiet", "1"); return await OneDrive.signIn(true); } catch {} }
     await open1();
@@ -218,7 +221,7 @@ var Cloud = (function () {
   async function open1() {
     try { await pull(); page(""); await gate(); nav(true); await load(); checkBook(); } catch (e) {
       if (e instanceof OneDrive.SignIn) return login("Phiên đăng nhập đã hết hạn."); if (e.status === 404) return setup();
-      page(`<div class="warn">Không mở được dữ liệu: ${esc(e.message)}</div><button class="btn p" id="again">Thử lại</button>`); $("#again").onclick = () => { page('<p class="mut">Đang mở dữ liệu…</p>'); open1(); };
+      page(`<div class="warn">Không mở được dữ liệu: ${esc(e.message)}</div><button class="btn p" id="again">Thử lại</button>`); $("#again").onclick = () => { page(WAIT); open1(); };
     }
   }
   const idle = () => !document.querySelector("dialog[open]") && !UP.some(u => !u.error);
@@ -256,7 +259,7 @@ var Cloud = (function () {
   }
   async function api(path, b) {
     if (path === "/api/all") return live();
-    if (path === "/api/save") return save(b.table, b.row);
+    if (path === "/api/save") return save(b.table, b.row, b.person);
     if (path === "/api/codes") return change(d => { if (![b.full, b.view].every(x => /^\d{4}$/.test(x)) || b.full === b.view) throw Object.assign(Error("Mã phải là 4 số và khác nhau"), { status: 400 }); d.settings = { ...d.settings, codes: { full: b.full, view: b.view } }; return { ok: true }; });
     if (path === "/api/delete") return remove(b.table, b.id, b.undo);
     throw Error("Chức năng này chỉ có trên máy Mac");

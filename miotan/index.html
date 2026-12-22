@@ -43,6 +43,13 @@ body.mio .sec h2,body.dir .sec h2{color:var(--acc)}.card{overflow:hidden}.card .
 @media(max-width:640px){#clock{position:sticky;right:auto;height:auto;justify-content:flex-end;background:var(--bg);padding:calc(6px + env(safe-area-inset-top)) 14px 6px}main{padding-top:6px}}
 #lock{width:100vw;max-width:100vw;height:100dvh;max-height:100dvh;border-radius:0;background:var(--bg)}#lock>div{min-height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:20px;box-sizing:border-box}#lock p{margin:0;color:var(--mut)}#lock p.bad{color:var(--bad)}.dots{display:flex;gap:16px;margin:4px 0 14px}.dots i{width:15px;height:15px;border-radius:50%;border:2px solid var(--mut);box-sizing:border-box}.dots i.on{background:var(--acc);border-color:var(--acc)}#lock.no .dots{animation:no .3s}@keyframes no{25%{transform:translateX(-9px)}75%{transform:translateX(9px)}}.keys{display:grid;grid-template-columns:repeat(3,76px);gap:14px}.keys button{height:76px;border-radius:50%;border:1px solid var(--line);background:var(--card);color:var(--ink);font:inherit;font-size:27px;cursor:pointer;touch-action:manipulation}.keys button:active{background:var(--soft)}.keys button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 .ro :is([data-do="newtrip"],[data-do="spend"],[data-do="earn"],[data-do="audit"],[data-do="newperson"],[data-edit],[data-step],[data-retry],[data-drop],[data-del],.pick,.go,#view [data-r],#dlg footer,.sec:has([data-act])){display:none!important}.ro #clock:before{content:"Chỉ xem";background:var(--warnbg);color:var(--warn);border-radius:6px;padding:2px 8px;font-weight:600}.ro input:disabled,.ro select:disabled{opacity:1;-webkit-text-fill-color:var(--ink)}
+/* quiet feedback: press, page change, forms, saving, new row */
+.btn,.card,.row,nav button,.tabs button{-webkit-tap-highlight-color:transparent;transition:background-color .15s,border-color .15s,transform .12s,opacity .15s}.btn:active:not(:disabled),.card:active{transform:scale(.98)}.row:active{background:var(--soft)}.btn:disabled{opacity:.6;cursor:default}
+.btn.wait{opacity:.85}.btn.wait:before{content:"";display:inline-block;width:.85em;height:.85em;margin-right:8px;vertical-align:-.1em;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;box-sizing:border-box;animation:spin .8s linear infinite}form.busy>:not(footer){opacity:.55;transition:opacity .2s}
+html.saving:before{content:"";position:fixed;top:0;left:0;right:0;height:3px;z-index:20;background:linear-gradient(90deg,transparent,var(--acc),transparent) 0 0/40% 100% no-repeat;animation:slide 1.1s ease-in-out infinite}
+#main.in{animation:enter .2s ease-out}dialog[open]:not(#view):not(#lock){animation:rise .22s ease-out}dialog[open]::backdrop{animation:fade .2s}#toast{animation:toast .2s ease-out}.new{animation:new 1.8s ease-out}.sk{height:92px;border-radius:12px;margin-bottom:12px;background:var(--card);border:1px solid var(--line);animation:pulse 1.4s ease-in-out infinite}
+@keyframes spin{to{transform:rotate(1turn)}}@keyframes slide{from{background-position:-70% 0}to{background-position:170% 0}}@keyframes enter{from{opacity:0;transform:translateY(6px)}}@keyframes rise{from{opacity:0;transform:translateY(18px)}}@keyframes fade{from{opacity:0}}@keyframes toast{from{opacity:0;transform:translate(-50%,8px)}}@keyframes new{0%,40%{background:var(--soft)}}@keyframes pulse{50%{opacity:.45}}
+@media(prefers-reduced-motion:reduce){*,:before,:after,::backdrop{animation-duration:.01ms!important;transition:none!important}.btn.wait:before,html.saving:before,.sk{animation-duration:1.6s!important}}
 </style></head><body>
 <nav><b>Miotan</b><button data-v="home">Hôm nay</button><button data-v="trips">Chuyến</button><button data-v="people">Khách</button><button data-v="fund">Quỹ</button><button data-v="report">Báo cáo</button></nav>
 <div id="clock" aria-label="Giờ Việt Nam"></div><main id="main"></main><dialog id="dlg"></dialog><dialog id="view" aria-label="Xem ảnh"></dialog><div id="toast" role="status"></div>
@@ -58,8 +65,9 @@ let CATS = ["Tiền bãi", "Trả người phụ", "Phí sạc", "Giao xe", "B�
 let MONTHLY = [], HELPER = "Trả người phụ";
 const CLOUD = window.Cloud;       // set only in the OneDrive version (cloud.js); the Mac app talks to its own server
 let D = { customers: [], trips: [], ledger: [], media: [] }, view = location.hash.slice(1) || "home", F = { tab: "now", open: false, q: "", st: "", mo: "", a: "", b: "", pq: "", fm: "", fc: "" };
+let waiting = 0; const wait = async p => { document.documentElement.classList.toggle("saving", ++waiting > 0); try { return await p; } finally { document.documentElement.classList.toggle("saving", --waiting > 0); } };      // thin moving line at the top while something is being saved
 async function api(path, body) {
-  if (CLOUD) return CLOUD.api(path, body);
+  if (CLOUD) return body ? wait(CLOUD.api(path, body)) : CLOUD.api(path, body);
   const r = await fetch(path, body ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {}), j = await r.json();
   if (!r.ok) throw Error(j.error || r.status); return j;
 }
@@ -67,8 +75,18 @@ async function load() { D = await api("/api/all"); draw(); }
 const who = id => D.customers.find(c => c.id === id) || { name: "(chưa có tên)" };
 const byStart = (a, b) => (b.start || "9") < (a.start || "9") ? -1 : 1;
 let tt; function toast(msg, act, fn) { const t = $("#toast"); t.textContent = msg; if (act) { const b = document.createElement("button"); b.textContent = act; b.onclick = () => { t.style.display = "none"; fn(); }; t.append(b); } t.style.display = "flex"; clearTimeout(tt); tt = setTimeout(() => t.style.display = "none", act || msg.length > 60 ? 8000 : 3000); }
-const save = (table, row) => api("/api/save", { table, row });
-async function remove(table, id, what) { await api("/api/delete", { table, id }); $("#dlg").close(); await load(); toast("Đã xoá " + what, "Hoàn tác", async () => { await api("/api/delete", { table, id, undo: true }); load(); }); }
+let last = ""; const save = async (table, row, person) => { if (person && !CLOUD) row = { ...row, customer_id: (await save("customers", person)).id }; const r = await api("/api/save", { table, row, person }); last = `[data-${{ ledger: "led", customers: "person" }[table] || "trip"}="${r.id}"]`; return r; };
+// After deleting, show the list the thing was in, never the page of something that is gone. Undo brings it back and reopens it.
+async function remove(table, id, what) {
+  const d = $("#dlg"), t = table === "trips" && D.trips.find(x => x.id === id), here = t && view === "trip/" + id, y = scrollY; d.inert = true;
+  try {
+    await api("/api/delete", { table, id }); d.close();
+    if (t) { for (let i = UP.length; i--;) if (UP[i].trip === id) UP.splice(i, 1); }
+    if (here) { F.tab = LIVE(t) ? "now" : "old"; leave(); } await load(); if (here) { scrollTo(0, 0); enter(); } else scrollTo(0, y);
+    toast("✓ Đã xoá " + what, "Hoàn tác", async () => { try { await api("/api/delete", { table, id, undo: true }); const y = scrollY; await load(); here ? go("trip/" + id) : scrollTo(0, y); toast("✓ Đã khôi phục " + what); } catch (x) { toast("Lỗi: " + x.message); } });
+  } catch (x) { toast("Lỗi: " + x.message); } finally { d.inert = false; }
+}
+const leave = () => { view = "trips"; history.replaceState(null, "", "#trips"); };
 
 const tripRow = t => { const c = who(t.customer_id), up = LIVE(t);
   return `<button class="row" data-trip="${t.id}"><span class="c">${t.code ?? "–"}</span><span>${esc(c.name)} <span class="tag ${t.status}">${ST[t.status]}</span><small>${dm(t.start)}${t.start_time ? " " + t.start_time : ""}${t.end && t.end !== t.start ? " → " + dm(t.end) : ""}${t.source === "mioto" ? " · Mioto" : ""}${t.note ? " · " + esc(t.note) : ""}</small></span><span class="m">${up ? vnd(Calc.full(t)) + `<small>${t.total ? "dự kiến" : "mới có cọc"}</small>` : vnd(Calc.revenue(t))}</span></button>`; };
@@ -143,14 +161,17 @@ const V = {
     <p class="mut">Chuyến tính vào tháng nhận xe. Chi cá nhân và Điều chỉnh (${vnd(S(x => x.other))}) làm giảm quỹ nhưng không tính là chi phí xe.</p>`;
   }
 };
-function draw() { document.querySelectorAll("nav button").forEach(b => b.classList.toggle("on", b.dataset.v === view.split("/")[0] || (b.dataset.v === "trips" && view.startsWith("trip/")))); const [v, id] = view.split("/"); document.body.classList.toggle("one", v === "trip"); const src = v === "trip" ? (D.trips.find(t => t.id === +id) || {}).source : ""; document.body.classList.toggle("mio", src === "mioto"); document.body.classList.toggle("dir", !!src && src !== "mioto"); $("#main").innerHTML = (V[v] || V.home)(id); if (v === "trip") { const t = D.trips.find(t => t.id === +id); if (t) wireActions($("#main"), t); } }
+function draw() {
+  if (view.startsWith("trip/") && D.trips.length && !D.trips.some(t => t.id === +view.slice(5))) { leave(); toast("Chuyến này đã xoá, đây là danh sách chuyến"); }      // deleted here or on another device, or an old link
+  document.querySelectorAll("nav button").forEach(b => b.classList.toggle("on", b.dataset.v === view.split("/")[0] || (b.dataset.v === "trips" && view.startsWith("trip/")))); const [v, id] = view.split("/"); document.body.classList.toggle("one", v === "trip"); const src = v === "trip" ? (D.trips.find(t => t.id === +id) || {}).source : ""; document.body.classList.toggle("mio", src === "mioto"); document.body.classList.toggle("dir", !!src && src !== "mioto"); $("#main").innerHTML = (V[v] || V.home)(id); if (v === "trip") { const t = D.trips.find(t => t.id === +id); if (t) wireActions($("#main"), t); } }
 let day = today();
 function tick() {
   const s = vnNow(), d = s.slice(0, 10); $("#clock").innerHTML = `<span>${wd(d)}, ${dm(d).slice(0, 5)}</span><b>${s.slice(11, 16)}</b><span>UTC+7</span>`;
   if (d !== day && D.trips.length && !document.querySelector("dialog[open]") && !/^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement.tagName)) { day = d; draw(); }        // a new day: refresh dates and warnings
 }
 tick(); setInterval(tick, 1000); document.addEventListener("visibilitychange", tick);
-const go = v => { view = v; if (location.hash.slice(1) !== v) location.hash = v; draw(); scrollTo(0, 0); };
+const enter = () => { const m = $("#main"); m.classList.remove("in"); void m.offsetWidth; m.classList.add("in"); };
+const go = v => { view = v; if (location.hash.slice(1) !== v) location.hash = v; draw(); scrollTo(0, 0); enter(); };
 
 // ---- forms
 const LIVE = t => t.status !== "xong" && t.status !== "huy", depL = (src, st) => src === "mioto" ? "Giữ chỗ (Thanh toán qua Mioto)" : st === "moi" ? "Giữ chỗ (chưa thanh toán)" : "Giữ chỗ (đã thanh toán)";
@@ -161,7 +182,9 @@ function form(title, body, foot, onsave) {
   const d = $("#dlg"); d.innerHTML = `<form method="dialog"><header><h1>${esc(title)}</h1><button type="button" class="btn" data-x>Đóng</button></header>${body}<footer>${foot || ""}<button class="btn p">Lưu</button></footer></form>`;
   const f = d.querySelector("form"); d.querySelector("[data-x]").onclick = () => d.close();
   f.addEventListener("input", e => { if (e.target.dataset.money != null) { const v = e.target.value.replace(/\D/g, ""); e.target.value = v ? dots(+v) : ""; } });
-  f.onsubmit = async e => { e.preventDefault(); const b = f.querySelector(".btn.p"); b.disabled = true; try { const r = await onsave(read(f)); if (r !== false) { d.close(); await load(); toast("✓ Đã lưu"); if (typeof r === "function") r(); } } catch (x) { toast("Lỗi: " + x.message); } b.disabled = false; };
+  f.onsubmit = async e => { e.preventDefault(); if (f.classList.contains("busy")) return; const b = f.querySelector(".btn.p"), was = b.textContent, body = [...f.children].filter(x => x.tagName !== "FOOTER"), hold = on => { f.classList.toggle("busy", on); f.querySelectorAll("footer .btn").forEach(x => x.disabled = on); body.forEach(x => x.inert = on); b.classList.toggle("wait", on); b.textContent = on ? "Đang lưu…" : was; };
+    last = ""; const o = read(f); hold(true); try { const r = await onsave(o); if (r !== false) { d.close(); await load(); toast("✓ Đã lưu"); if (typeof r === "function") r(); else if (last) { const e = $("#main " + last); if (e) e.classList.add("new"); } } } catch (x) { toast("Lỗi: " + x.message); } hold(false); };
+  d.oncancel = e => { if (f.classList.contains("busy")) e.preventDefault(); };
   if (CLOUD && CLOUD.viewOnly()) f.querySelectorAll("input,select,textarea").forEach(e => e.disabled = true);
   if (!d.open) d.showModal(); d.scrollTop = 0; return f;
 }
@@ -184,14 +207,12 @@ function tripForm(t, x = {}) {
     if (b) { toast(b); return false; }
     const p = {}; for (const [k] of PERSON) { p[k] = o["c_" + k]; delete o["c_" + k]; }
     const dup = !o.customer_id && p.id_no && D.customers.find(c => c.id_no === p.id_no); if (dup) { toast(`Số CCCD này đã có: ${dup.name}. Hãy chọn khách đó ở ô Khách.`); return false; }
-    if (!o.customer_id) { o.customer_id = (await save("customers", p)).id; await load(); f.customer_id.innerHTML += `<option value="${o.customer_id}">${esc(p.name)}</option>`; f.customer_id.value = o.customer_id; }
-    else if (x.fill && +o.customer_id === x.fill.id) await save("customers", x.fill);
+    const person = !o.customer_id ? p : x.fill && +o.customer_id === x.fill.id ? x.fill : undefined;
     if (o.source === "mioto" && o.status === "moi") o.status = "coc";
     if (o.status === "moi" || (was === "moi" && o.status === "huy")) o.deposit_date = null; if (was === "moi" && o.status === "huy") o.deposit = null;
     if ((!was || was === "moi") && o.source !== "mioto" && LIVE(o) && o.status !== "moi" && o.deposit && !o.deposit_date) o.deposit_date = today();
-    const row = await save("trips", { ...o, id: t.id }); t.id = row.id;
-    for (const [i, p] of (x.photos || []).entries()) { toast(`Đang lưu ảnh ${i + 1}/${x.photos.length}…`); await sendFile(row.id, "giayto", p.file); }
-    return () => go("trip/" + row.id);
+    const row = await save("trips", { ...o, id: t.id }, person); t.id = row.id;
+    return () => { go("trip/" + row.id); sendLater(row.id, x.photos); };
   });
   let typed = t.charge != null;
   const upd = e => {
@@ -240,7 +261,7 @@ const actions = t => `<div class="acts"><button type="button" class="btn" data-a
 function wireActions(f, t) {
   f.querySelectorAll("[data-act]").forEach(b => b.onclick = async () => {
     const a = b.dataset.act, url = "/api/" + a;
-    b.disabled = true;
+    b.disabled = true; b.classList.add("wait");
     try {
       if (CLOUD) await CLOUD.act(a, t);
       else if (a === "open-media") await api(url, { id: t.id });
@@ -253,7 +274,7 @@ function wireActions(f, t) {
         if (!confirm(`${at ? `⚠︎ Đã ${cal ? "thêm vào Lịch" : "gửi"} lúc ${at}. Làm lại sẽ bị trùng.\n\n` : ""}${cal ? `Thêm vào lịch «${p.to}»?` : `Gửi tin nhắn này tới ${p.to}?`}\n\n${p.text}`)) return;
         await api(url, { id: t.id }); await load(); toast(cal ? "✓ Đã thêm vào Lịch" : "✓ Đã gửi, kiểm tra trong Tin nhắn");
       }
-    } catch (x) { toast("Lỗi: " + x.message); } finally { b.disabled = false; }
+    } catch (x) { toast("Lỗi: " + x.message); } finally { b.disabled = false; b.classList.remove("wait"); }
   });
 }
 
@@ -274,6 +295,8 @@ async function pump() {
   }
   upBusy = false; if (done) toast(`✓ Đã lưu ${done} file`);
 }
+// Photos that came with a form go up after it closes; the trip page shows their progress.
+const sendLater = (trip, ps) => { if (ps && ps.length) { addFiles(trip, "giayto", ps.map(p => p.file)); toast(`✓ Đã lưu. Đang tải ${ps.length} ảnh lên, giữ Miotan mở`); } };
 let upN = 0; function addFiles(trip, kind, files) { for (const file of files) UP.push({ id: ++upN, trip, kind, file, p: 0 }); const y = scrollY; draw(); scrollTo(0, y); pump(); }
 $("#main").addEventListener("change", e => { const d = e.target.dataset; if (d.up) addFiles(+d.t, d.up, [...e.target.files]); });
 addEventListener("beforeunload", e => { if (UP.some(u => !u.error)) e.preventDefault(); });
@@ -295,7 +318,7 @@ function docForm(t, ps = [], p = {}, warn = []) {
   const f = form("Giấy tờ khách", `${warn.map(w => `<div class="warn">${esc(w)}</div>`).join("")}${ps.length ? `<div class="note">${moved ? `Đây là khách cũ: <b>${esc(old.name)}</b>. Chuyến này sẽ chuyển sang hồ sơ đó. ` : ""}Đã điền từ ảnh. Kiểm tra lại rồi bấm Lưu. Ảnh được lưu cùng chuyến.</div>` : `<div class="links" style="margin-bottom:12px"><label class="btn pick">Đọc từ ảnh CCCD, GPLX<input type="file" id="df" accept="image/*" multiple aria-label="Đọc từ ảnh CCCD, GPLX"></label></div>`}<div class="g">${PERSON.map(([k, l, a]) => text(k, l, old ? c[k] || p[k] : p[k] || c[k], a)).join("")}</div>`, "", async o => {
     if (!o.name) { toast("Cần có họ tên"); return false; } const dup = o.id_no && D.customers.find(x => x.id !== c.id && x.id_no === o.id_no); if (dup) { toast("Số CCCD này đã có: " + dup.name); return false; }
     await save("customers", { ...o, id: c.id }); if (moved) await save("trips", { id: t.id, customer_id: c.id });
-    for (const [i, x] of ps.entries()) { toast(`Đang lưu ảnh ${i + 1}/${ps.length}…`); await sendFile(t.id, "giayto", x.file); } });
+    return () => sendLater(t.id, ps); });
   const i = f.querySelector("#df"); if (i) i.onchange = () => i.files.length && readPhotos([...i.files], t);
 }
 const nextCode = () => Math.max(0, ...D.trips.map(x => n(x.code))) + 1;
@@ -434,6 +457,6 @@ document.addEventListener("click", e => {
 });
 document.addEventListener("click", e => { const b = e.target.closest("#dlg .row"); if (b) e.preventDefault(); }, true);
 $("#main").addEventListener("input", e => { const k = e.target.dataset.f; if (!k) return; F[k] = e.target.value; const p = e.target.selectionStart, isText = e.target.type === "search"; draw(); const x = $(`[data-f="${k}"]`); if (x) { x.focus(); if (isText) x.setSelectionRange(p, p); } });
-addEventListener("hashchange", () => { const v = location.hash.slice(1) || "home"; if (v !== view) { view = v; draw(); scrollTo(0, 0); } });
+addEventListener("hashchange", () => { const v = location.hash.slice(1) || "home"; if (v !== view) { view = v; draw(); scrollTo(0, 0); enter(); } });
 (CLOUD ? CLOUD.start() : load()).catch(x => $("#main").innerHTML = `<div class="warn">Không đọc được dữ liệu: ${esc(x.message)}</div>`);
 </script></body></html>
