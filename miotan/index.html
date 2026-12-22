@@ -105,7 +105,17 @@ const save = async (table, row, person) => {
 const passed = (...r) => { const bad = r.flatMap(x => x.bad), ask = r.flatMap(x => x.ask); if (bad.length) { toast(bad.join(". ")); return false; } return !ask.length || confirm("Kiểm tra lại:\n\n" + ask.map(x => "• " + x).join("\n") + "\n\nVẫn lưu?"); };
 const clashes = (o, t) => ({ bad: [], ask: LIVE(o) && ["start", "end", "start_time", "end_time", "status"].some(k => !eq(o[k], t[k])) ? Calc.overlaps({ ...o, id: t.id }, D.trips).map(x => `Trùng lịch với ${who(x.customer_id).name}: ${dm(x.start)} → ${dm(x.end)}`) : [] });
 // After deleting, show the list the thing was in, never the page of something that is gone. Undo brings it back and reopens it.
+// Always asks first, saying exactly what will go.
+const sureDelete = (table, id, what) => {
+  const x = (table === "media" ? D.media : D[table]).find(y => y.id === id) || {}, on = t => t ? `${t.code ? t.code + " " : ""}${who(t.customer_id).name}` : ""; let l = [];
+  if (table === "trips") { const m = Calc.fundLines(x).reduce((s, y) => s + y.amount, 0); l = [on(x), x.start ? `${dm(x.start)}${x.end && x.end !== x.start ? " → " + dm(x.end) : ""}` : "", m ? `Quỹ sẽ ${m > 0 ? "giảm" : "tăng"} ${vnd(Math.abs(m))} vì tiền của chuyến này không còn được tính.` : ""]; }
+  else if (table === "customers") l = [x.name, x.phone];
+  else if (table === "ledger") l = [`${x.category}: ${vnd(x.amount)}`, x.date ? "Ngày " + dm(x.date) : "", x.note, `Quỹ sẽ ${x.amount > 0 ? "giảm" : "tăng"} ${vnd(Math.abs(x.amount))}.`];
+  else l = [x.file || x.name, "Chuyến " + on(D.trips.find(t => t.id === x.trip_id))];
+  return confirm(`Bạn chắc chắn muốn xoá ${what}?\n\n${l.filter(Boolean).join("\n")}`);
+};
 async function remove(table, id, what) {
+  if (!sureDelete(table, id, what)) return; if ($("#view").open) $("#view").close();
   const d = $("#dlg"), t = table === "trips" && D.trips.find(x => x.id === id), here = t && view === "trip/" + id, y = scrollY; d.inert = true;
   try {
     await api("/api/delete", { table, id }); d.close();
@@ -387,7 +397,7 @@ addEventListener("beforeunload", e => { if (UP.some(u => !u.error)) e.preventDef
 function viewer(id) {
   const m = D.media.find(m => m.id === id); if (!m) return; const all = D.media.filter(x => x.trip_id === m.trip_id && x.kind === m.kind), i = all.indexOf(m), d = $("#view");
   d.innerHTML = `<div class="in"><div><button class="btn" data-c>Đóng</button><span>${i + 1}/${all.length}</span><button class="btn" data-r>Xoá</button></div><figure>${VID.test(m.file) ? `<video ${src(m, true)} controls playsinline autoplay></video>` : DOC.test(m.file) ? `<div class="doc"><img ${src(m)} alt=""><b>${esc(m.name)}</b>${CLOUD ? CLOUD.docButtons(m) : `<a class="btn" href="/media/${m.id}" target="_blank" rel="noopener">${/pdf$/i.test(m.file) ? "Mở PDF" : "Tải file Word"}</a>`}</div>` : `<img ${src(m, true)} alt="${esc(m.name)}">`}</figure><div><button class="btn" data-n="-1" ${i ? "" : "disabled"}>‹ Trước</button><small>${dm((m.added || "").slice(0, 10))} ${(m.added || "").slice(11, 16)}</small><button class="btn" data-n="1" ${i < all.length - 1 ? "" : "disabled"}>Sau ›</button></div></div>`;
-  d.querySelector("[data-c]").onclick = () => d.close(); d.querySelector("[data-r]").onclick = () => { d.close(); remove("media", m.id, VID.test(m.file) ? "video" : DOC.test(m.file) ? "file" : "ảnh"); }; d.querySelectorAll("[data-n]").forEach(b => b.onclick = () => viewer(all[i + +b.dataset.n].id)); d.onclose = () => d.innerHTML = ""; if (!d.open) d.showModal();
+  d.querySelector("[data-c]").onclick = () => d.close(); d.querySelector("[data-r]").onclick = () => remove("media", m.id, VID.test(m.file) ? "video" : DOC.test(m.file) ? "hợp đồng" : "ảnh"); d.querySelectorAll("[data-n]").forEach(b => b.onclick = () => viewer(all[i + +b.dataset.n].id)); d.onclose = () => d.innerHTML = ""; if (!d.open) d.showModal();
 }
 // ---- hand over
 const step = (t, to) => ({ thue: handOver, xong: bill, docs: t => docForm(t), edit: t => tripForm(t), contract: () => $('#main [data-act="contract"]').click(), dep: takeDeposit, drop: declined })[to](t);
@@ -468,7 +478,7 @@ function bill(t) {
     text = [`Tiền thuê còn lại: ${vnd(left)}`, `ETC: ${vnd(o.etc_fee)}`, ...etc.trips.map(x => `   - ${x.station || "(không rõ trạm)"} (${ETC.when(x.at)}): ${vnd(x.amount)}`), `Tổng km phát sinh: ${km == null ? "…" : sp(km)} km`, `   - ODO nhận: ${o.odo_start ? sp(o.odo_start) : "…"} km`, `   - ODO trả: ${o.odo_end ? sp(o.odo_end) : "…"} km`, `Phí sạc: ${vnd(o.charge)}`, ...(of ? [`Phí vượt giới hạn (${sp(ok)} km): ${vnd(of)}`] : []), `Phí vệ sinh: ${vnd(o.clean_fee)}`, "", `Số tiền cần thanh toán: ${total == null ? "…" : vnd(total)}`].join("\n");
     $("#tx").textContent = text; payload = QR.vietQR(MERCHANT, total || null);
     $("#el").innerHTML = etc.trips.length || etc.missing.length ? `<div class="list">${etc.trips.map((x, i) => `<div class="row"><span></span><span>${esc(x.station || "(không rõ trạm)")}<small class="${x.at && !x.differs ? "" : "bad"}">${x.at ? ETC.when(x.at) : "Không thấy giờ, kiểm tra có trùng không"}${x.differs ? " · hai ảnh ra số tiền khác nhau" : ""}</small></span><span class="m">${vnd(x.amount)} <button type="button" class="btn" data-ex="${i}" aria-label="Bỏ lượt này">✕</button></span></div>`).join("")}${etc.missing.map(a => `<div class="row"><span></span><span>Lượt lúc ${ETC.when(a)}<small class="bad">Không thấy số tiền, chưa cộng</small></span><span></span></div>`).join("")}</div>` : "";
-    f.querySelectorAll("[data-ex]").forEach(b => b.onclick = () => { etc.trips.splice(+b.dataset.ex, 1); if (!etc.trips.length) f.etc_fee.value = ""; upd(); });
+    f.querySelectorAll("[data-ex]").forEach(b => b.onclick = () => { const x = etc.trips[+b.dataset.ex]; if (!confirm(`Bạn chắc chắn muốn bỏ lượt ETC ${vnd(x.amount)} này?`)) return; etc.trips.splice(+b.dataset.ex, 1); if (!etc.trips.length) f.etc_fee.value = ""; upd(); });
   };
   f.addEventListener("input", e => { if (e.target.id !== "ef") upd(e); }); upd();
   f.querySelector("#ef").onchange = async e => {
@@ -540,7 +550,7 @@ const DO = { newtrip: newTrip, spend: () => ledForm({}, -1), earn: () => ledForm
 document.addEventListener("click", e => {
   const b = e.target.closest("button"); if (!b) return; const d = b.dataset;
   if (d.v) go(d.v); else if (d.tab) { F.tab = d.tab; draw(); } else if (d.day) { F.day = d.day; draw(); } else if (d.cm) { F.cm = d.cm; F.day = ""; draw(); } else if (d.calok) { const t = D.trips.find(t => t.id === +d.calok); b.disabled = true; api("/api/calfor", { list: [{ id: t.id, cal_for: t.status === "huy" ? null : Calc.calKey(t) }] }).then(load).then(() => toast("✓ Đã ghi nhận")).catch(x => { b.disabled = false; toast("Lỗi: " + x.message); }); } else if (d.media) viewer(+d.media); else if (d.edit) tripForm(D.trips.find(t => t.id === +d.edit)); else if (d.step) step(D.trips.find(t => t.id === +view.split("/")[1]), d.step);
-  else if (d.retry || d.drop) { const i = UP.findIndex(u => u.id === +(d.retry || d.drop)); if (i < 0) return; if (d.retry) { UP[i].error = ""; UP[i].p = 0; pump(); } else UP.splice(i, 1); draw(); } else if (d.do) DO[d.do](); else if (d.trip) { if (!mayClose()) return; $("#dlg").close(); const t = D.trips.find(t => t.id === +d.trip); if (t && F.tab !== "cal") F.tab = LIVE(t) ? "now" : "old"; go("trip/" + d.trip); } else if (d.person) personForm(who(+d.person)); else if (d.led) ledForm(D.ledger.find(l => l.id === +d.led));
+  else if (d.retry || d.drop) { const i = UP.findIndex(u => u.id === +(d.retry || d.drop)); if (i < 0) return; if (d.retry) { UP[i].error = ""; UP[i].p = 0; pump(); } else { if (!confirm(`Bạn chắc chắn muốn bỏ file chưa tải lên này?\n\n${UP[i].file.name}`)) return; UP.splice(i, 1); } draw(); } else if (d.do) DO[d.do](); else if (d.trip) { if (!mayClose()) return; $("#dlg").close(); const t = D.trips.find(t => t.id === +d.trip); if (t && F.tab !== "cal") F.tab = LIVE(t) ? "now" : "old"; go("trip/" + d.trip); } else if (d.person) personForm(who(+d.person)); else if (d.led) ledForm(D.ledger.find(l => l.id === +d.led));
   else if (d.monthly) ledForm({ category: d.monthly, amount: -MONTHLY.find(m => m[0] === d.monthly)[1], months: today().slice(0, 7) }, -1);
 });
 document.addEventListener("click", e => { const b = e.target.closest("#dlg .row"); if (b) e.preventDefault(); }, true);
