@@ -21,8 +21,33 @@ var Cloud = (function () {
     const d = await r.json(); for (const t in COLS) if (!Array.isArray(d[t])) throw Error("File dữ liệu không đúng định dạng");
     data = d; tag = it.cTag; etag = it.eTag; read = hm().slice(0, 5); if (d.settings) { CATS = d.settings.cats; MONTHLY = d.settings.monthly; HELPER = d.settings.helper; }
   }
+  // ---- passcodes: kept in the data file, never in this public code. One opens everything, the other only shows. This is a screen lock; the Microsoft sign-in is what protects the data.
+  let role = "", away = 0, wrong = 0, locked = null; const VIEW = "Chế độ chỉ xem, không sửa được", codes = () => data && data.settings && data.settings.codes;
+  const setRole = r => { role = r; document.documentElement.classList.toggle("ro", r === "view"); try { r ? sessionStorage.setItem("miotan-role", r) : sessionStorage.removeItem("miotan-role"); } catch {} };
+  const setRole2 = () => { try { sessionStorage.removeItem("miotan-role"); } catch {} };        // ask again; what is on screen keeps its rights until the code is in
+  function gate() {
+    if (!codes()) { setRole("full"); return Promise.resolve(); }
+    let was = ""; try { was = sessionStorage.getItem("miotan-role"); } catch {} if (was === "full" || was === "view") { setRole(was); return Promise.resolve(); }      // a reload in the same session
+    return locked = locked || new Promise(done => {
+      const d = document.createElement("dialog"); d.id = "lock"; d.setAttribute("aria-label", "Nhập mã"); document.body.append(d); let v = "", until = 0;
+      d.innerHTML = `<div><h1>Miotan</h1><p id="lm0" role="status">Nhập mã 4 số</p><div class="dots">${"<i></i>".repeat(4)}</div><div class="keys">${[1, 2, 3, 4, 5, 6, 7, 8, 9, "", 0, "⌫"].map(k => k === "" ? "<span></span>" : `<button type="button" data-k="${k}"${k === "⌫" ? ' aria-label="Xoá số"' : ""}>${k}</button>`).join("")}</div></div>`;
+      const say = (t, bad) => { const p = d.querySelector("p"); p.textContent = t; p.className = bad ? "bad" : ""; }, show = () => d.querySelectorAll("i").forEach((x, i) => x.classList.toggle("on", i < v.length));
+      const key = k => {
+        if (Date.now() < until) return; if (k === "⌫") { v = v.slice(0, -1); return show(); } if (v.length > 3) return; v += k; show(); if (v.length < 4) return;
+        const c = codes() || {}, r = v === c.full ? "full" : v === c.view ? "view" : "";
+        if (r) { wrong = 0; const swap = role && role !== r; setRole(r); d.oncancel = d.onclose = null; d.close(); d.remove(); locked = null; if (swap || r === "view") document.querySelectorAll("dialog[open]").forEach(x => x.close()); return done(); }
+        v = ""; d.classList.add("no"); setTimeout(() => { d.classList.remove("no"); show(); }, 350);
+        if (++wrong % 5) return say("Sai mã, thử lại", true); until = Date.now() + 30000; const t = setInterval(() => { const s = Math.ceil((until - Date.now()) / 1000); s > 0 ? say(`Sai 5 lần. Chờ ${s} giây`, true) : (clearInterval(t), say("Nhập mã 4 số")); }, 250);
+      };
+      d.onclick = e => { const b = e.target.closest("[data-k]"); if (b) key(b.dataset.k); };
+      d.onkeydown = e => { if (/^\d$/.test(e.key)) { e.preventDefault(); key(e.key); } else if (e.key === "Backspace") key("⌫"); else if (e.key === "Escape") e.preventDefault(); };
+      d.oncancel = e => e.preventDefault(); d.onclose = () => { if (d.isConnected) d.showModal(); }; d.showModal();
+    });
+  }
+  const LOCKED = '[data-do="newtrip"],[data-do="spend"],[data-do="earn"],[data-do="audit"],[data-do="newperson"],[data-edit],[data-step],[data-monthly],[data-act],[data-retry],[data-drop],[data-del],.pick,#view [data-r],#dlg footer .btn.p';
+  addEventListener("click", e => { if (role === "view" && e.target.closest(LOCKED)) { e.preventDefault(); e.stopImmediatePropagation(); toast(VIEW); } }, true);
   // Apply one change to the newest copy. If another device saved in between, take its copy and apply the change again.
-  const change = fn => chain = chain.catch(() => {}).then(async () => {
+  const change = fn => role !== "full" ? Promise.reject(Error(VIEW)) : chain = chain.catch(() => {}).then(async () => {
     const op = crypto.randomUUID(); let out, err;
     for (let i = 0; i < 4; i++) {
       try {
@@ -40,7 +65,7 @@ var Cloud = (function () {
   const bookSay = (it, t) => { if (it && it.webUrl) bookUrl = it.webUrl; bookText = t; const e = $("#book"); if (e) e.outerHTML = bookLine(); };
   const bookLater = (ms = 1500) => { clearTimeout(bookTimer); bookTimer = setTimeout(() => writeBook().catch(e => { console.warn("book", e.message); if (e instanceof OneDrive.SignIn) return; bookSay(null, e.status === 423 || e.status === 409 ? ": đang mở ở nơi khác nên chưa cập nhật. Đóng file, Miotan sẽ tự thử lại." : ": chưa cập nhật được, sẽ tự thử lại."); bookLater(60000); }), ms); };
   async function writeBook() {
-    if (!data || (await OneDrive.info(FILE)).cTag !== tag) return;                 // another device has saved since; it writes the book itself
+    if (!data || role !== "full" || (await OneDrive.info(FILE)).cTag !== tag) return;                 // another device has saved since; it writes the book itself
     const now = tag, file = new File([await Book.build(data)], BOOK); if (now !== tag) return bookLater();
     bookSay(await OneDrive.putFile(BOOK, file), `: tự cập nhật lúc ${hm().slice(0, 5)}`);
   }
@@ -78,6 +103,7 @@ var Cloud = (function () {
     await change(d => { const x = row(d, table, id); x.deleted = undo ? 0 : 1; x.updated = stamp(); }); return { ok: true };
   }
   async function send(trip, kind, file, onp) {
+    if (role !== "full") throw Error(VIEW);
     const name = file.name.replace(/[\x00-\x1f/\\]/g, "_").slice(-120), e = (name.match(/\.[^.]+$/) || [""])[0].toLowerCase(), t = row(data, "trips", trip); let lock;
     if (!t || t.deleted) throw Error("Không tìm thấy chuyến"); if (!file.size) throw Error("File trống");
     if (!(kind === "hopdong" ? IMG.test(e) || DOCS.test(e) : IMG.test(e) || MOV.test(e))) throw Error(kind === "hopdong" ? "Chỉ nhận PDF, Word hoặc ảnh" : "Chỉ nhận ảnh hoặc video");
@@ -189,18 +215,19 @@ var Cloud = (function () {
     await open1();
   }
   async function open1() {
-    try { await pull(); nav(true); await load(); checkBook(); } catch (e) {
+    try { await pull(); page(""); await gate(); nav(true); await load(); checkBook(); } catch (e) {
       if (e instanceof OneDrive.SignIn) return login("Phiên đăng nhập đã hết hạn."); if (e.status === 404) return setup();
       page(`<div class="warn">Không mở được dữ liệu: ${esc(e.message)}</div><button class="btn p" id="again">Thử lại</button>`); $("#again").onclick = () => { page('<p class="mut">Đang mở dữ liệu…</p>'); open1(); };
     }
   }
   const idle = () => !document.querySelector("dialog[open]") && !UP.some(u => !u.error);
   document.addEventListener("visibilitychange", async () => {        // back in the app: show what another device may have changed
-    if (document.visibilityState !== "visible" || !data || !idle()) return; if (OneDrive.age() > 20) return location.reload();
+    if (document.visibilityState !== "visible") { away = Date.now(); return; } if (!data) return;
+    if (codes() && !locked && away && Date.now() - away > 5 * 60000) { setRole2(); await gate(); draw(); } if (locked || !idle()) return; if (OneDrive.age() > 20) return location.reload();
     try { const it = await OneDrive.info(FILE); if (it.cTag !== tag && idle()) { await chain.catch(() => {}); await pull(); if (idle()) { const y = scrollY; await load(); scrollTo(0, y); } } } catch {}
   });
-  const foot = () => `<p class="mut" style="margin-top:26px">Dữ liệu trong OneDrive, cập nhật lúc ${read}. <button class="btn" data-cloud="again">Làm mới</button> <button class="btn" data-cloud="out">Đăng xuất</button></p>`;
-  document.addEventListener("click", async e => { const b = e.target.closest("[data-cloud]"); if (!b) return; if (b.dataset.cloud === "out") { if (!confirm("Đăng xuất Miotan trên máy này? Dữ liệu vẫn còn trong OneDrive.")) return; OneDrive.signOut(); data = null; return login(); } b.disabled = true; try { await pull(); await load(); toast("✓ Đã làm mới"); } catch (x) { toast("Lỗi: " + x.message); b.disabled = false; } });
+  const foot = () => `<p class="mut" style="margin-top:26px">Dữ liệu trong OneDrive, cập nhật lúc ${read}. <button class="btn" data-cloud="again">Làm mới</button> ${codes() ? '<button class="btn" data-cloud="lock">Khoá</button> ' : ""}<button class="btn" data-cloud="out">Đăng xuất</button></p>`;
+  document.addEventListener("click", async e => { const b = e.target.closest("[data-cloud]"); if (!b) return; if (b.dataset.cloud === "lock") { setRole2(); await gate(); return draw(); } if (b.dataset.cloud === "out") { if (!confirm("Đăng xuất Miotan trên máy này? Dữ liệu vẫn còn trong OneDrive.")) return; OneDrive.signOut(); setRole(""); data = null; return login(); } b.disabled = true; try { await pull(); await load(); toast("✓ Đã làm mới"); } catch (x) { toast("Lỗi: " + x.message); b.disabled = false; } });
 
   // ---- first run: copy everything over from the folder made on the Mac. The data file goes last, so a stopped copy can simply be started again.
   function setup() {
@@ -222,15 +249,16 @@ var Cloud = (function () {
         const old = have.get(nf(`${j.dir}/${j.m.file}`)); let it = old && old.size === j.f.size ? old : null;
         if (!it) { it = await OneDrive.upload(`${j.dir}/${j.m.file}`, j.f, p => { live.set(j, p * j.f.size); show(); }); if (it.size !== j.f.size) throw Error(`${j.m.file}: không đủ dung lượng`); }
         j.m.item = it.id; j.m.file = it.name; live.delete(j); sent += j.f.size; n++; show(); } }));
-      await OneDrive.upload(TEMPLATE, tpl); d.saved = stamp(); await OneDrive.write(FILE, d); importing = false; await pull(); nav(true); await load(); checkBook(); toast(`✓ Đã chuyển xong: ${d.trips.filter(t => !t.deleted).length} chuyến, ${n} file`);
+      await OneDrive.upload(TEMPLATE, tpl); d.saved = stamp(); await OneDrive.write(FILE, d); importing = false; await pull(); await gate(); nav(true); await load(); checkBook(); toast(`✓ Đã chuyển xong: ${d.trips.filter(t => !t.deleted).length} chuyến, ${n} file`);
     } catch (e) { if (e instanceof OneDrive.SignIn) { importing = false; return login("Phiên đăng nhập đã hết hạn. Đăng nhập lại rồi chọn thư mục, các file đã chuyển sẽ được giữ."); } say("Lỗi: " + e.message + (e.status || /kết nối/.test(e.message) ? " Chọn lại thư mục để chuyển tiếp." : ""), true); }
     finally { importing = false; if ($("#imp")) $("#imp").disabled = false; if (lock) lock.release().catch(() => {}); }
   }
   async function api(path, b) {
     if (path === "/api/all") return live();
     if (path === "/api/save") return save(b.table, b.row);
+    if (path === "/api/codes") return change(d => { if (![b.full, b.view].every(x => /^\d{4}$/.test(x)) || b.full === b.view) throw Object.assign(Error("Mã phải là 4 số và khác nhau"), { status: 400 }); d.settings = { ...d.settings, codes: { full: b.full, view: b.view } }; return { ok: true }; });
     if (path === "/api/delete") return remove(b.table, b.id, b.undo);
     throw Error("Chức năng này chỉ có trên máy Mac");
   }
-  return { api, send, src, docButtons, act, texts, start, foot, bookLine };
+  return { api, send, src, docButtons, act, texts, start, foot, bookLine, viewOnly: () => role === "view" };
 })();
