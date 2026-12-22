@@ -1,29 +1,427 @@
-<!DOCTYPE html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="referrer" content="no-referrer"><meta name="robots" content="noindex"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Miotan"><link rel="apple-touch-icon" href="../apple-touch-icon.png"><title>Miotan</title>
+<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Miotan</title><meta name="referrer" content="no-referrer"><meta name="robots" content="noindex"><link rel="apple-touch-icon" href="icon.png"><link rel="icon" href="icon.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Miotan">
 <style>
-:root{color-scheme:light dark;--bg:#f3f6f4;--card:#fff;--ink:#16202c;--mut:#667282;--line:#dde4e0;--acc:#157a48;--bad:#b3261e}
-@media(prefers-color-scheme:dark){:root{--bg:#11161c;--card:#1a212a;--ink:#e8edf3;--mut:#98a5b4;--line:#2c3641;--acc:#5fd08a;--bad:#ff8a80}}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.45 -apple-system,system-ui,sans-serif}main{max-width:560px;margin:0 auto;padding:calc(18px + env(safe-area-inset-top)) 16px calc(30px + env(safe-area-inset-bottom))}h1{font-size:24px;margin:0 0 4px}p{color:var(--mut);margin:0 0 16px}
-section{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:12px}h2{font-size:18px;margin:0 0 10px}.btn{display:block;width:100%;min-height:50px;border:0;border-radius:10px;background:#157a48;color:#fff;font-family:inherit;font-size:17px;font-weight:600;line-height:50px;padding:0 12px;text-align:center;cursor:pointer;position:relative;overflow:hidden}.btn.s{background:none;border:1px solid var(--line);color:var(--ink);font-weight:400}.btn input{position:absolute;inset:0;opacity:0;font-size:16px}.btn[disabled]{opacity:.5}
-.r{margin-top:10px;overflow-wrap:anywhere}.ok{color:var(--acc)}.bad{color:var(--bad)}progress{width:100%;margin-top:10px;accent-color:#157a48}video,img{width:100%;border-radius:10px;margin-top:10px}[hidden]{display:none!important}
-</style></head><body><main><h1>Miotan</h1><p>Bản thử kết nối OneDrive. Chưa có dữ liệu thật ở đây.</p>
-<section id="in"><h2>1. Đăng nhập</h2><button class="btn" id="login">Đăng nhập OneDrive</button><div class="r" id="r1"></div></section>
-<div id="rest" hidden>
-<section><h2>2. Lưu một chuyến thử</h2><button class="btn" id="save">Lưu và đọc lại</button><div class="r" id="r2"></div></section>
-<section><h2>3. Tải lên ảnh hoặc video</h2><label class="btn">Chọn ảnh hoặc video<input type="file" id="file" accept="image/*,video/*" multiple></label><progress id="bar" max="1" value="0" hidden></progress><div class="r" id="r3"></div><div id="show"></div></section>
-<section><h2>4. Dọn dẹp</h2><button class="btn s" id="clean">Xoá các file thử</button><div class="r" id="r4"></div></section>
-<button class="btn s" id="out">Đăng xuất</button></div></main>
-<script src="onedrive.js"></script><script>
-const $ = i => document.getElementById(i), say = (i, t, bad) => { $(i).textContent = t; $(i).className = "r " + (bad ? "bad" : "ok"); }, DIR = "Thu nghiem", VID = /\.(mp4|mov|m4v)$/i;
-const signed = on => { $("rest").hidden = !on; $("login").hidden = on; if (on) say("r1", "✓ Đã đăng nhập"); };
-const run = async (b, r, fn) => { b.disabled = true; try { await fn(); } catch (e) { say(r, "✕ " + e.message, true); if (e instanceof OneDrive.SignIn) { signed(false); say("r1", "Cần đăng nhập lại", true); } } finally { b.disabled = false; } };
-$("login").onclick = () => run($("login"), "r1", OneDrive.signIn);
-$("save").onclick = () => run($("save"), "r2", async () => { say("r2", "Đang lưu…"); const t = { name: "Chuyến thử", at: new Date().toISOString(), amount: 1711000 }; await OneDrive.write(DIR + "/chuyen-thu.json", t); const b = await OneDrive.read(DIR + "/chuyen-thu.json"); if (b.at !== t.at) throw Error("Đọc lại không khớp"); say("r2", "✓ Đã lưu và đọc lại đúng"); });
-$("file").onchange = () => { const fs = [...$("file").files]; if (!fs.length) return; run($("file"), "r3", async () => {
-  $("show").innerHTML = ""; $("bar").hidden = false; const t0 = Date.now(); let mb = 0;
-  try { for (const [i, f] of fs.entries()) { say("r3", `Đang tải ${i + 1}/${fs.length}: ${f.name} (${(f.size / 1e6).toFixed(1)} MB). Giữ trang này mở.`); const m = await OneDrive.upload(DIR + "/" + f.name, f, p => $("bar").value = p); if (m.size !== f.size) throw Error("Dung lượng không khớp"); mb += f.size / 1e6;
-    const u = (await OneDrive.info(DIR + "/" + m.name))["@microsoft.graph.downloadUrl"], e = document.createElement(VID.test(m.name) ? "video" : "img"); if (e.tagName === "VIDEO") { e.controls = true; e.playsInline = true; e.preload = "metadata"; } e.src = u; $("show").append(e); }
-    say("r3", `✓ Đã lưu ${fs.length} file, ${mb.toFixed(1)} MB trong ${Math.round((Date.now() - t0) / 1000)} giây. Bấm xem thử bên dưới.`); } finally { $("bar").hidden = true; $("file").value = ""; } }); };
-$("clean").onclick = () => run($("clean"), "r4", async () => { const a = await OneDrive.list(DIR); for (const f of a) await OneDrive.remove(f.id); $("show").innerHTML = ""; say("r4", `✓ Đã xoá ${a.length} file thử`); });
-$("out").onclick = () => { OneDrive.signOut(); signed(false); say("r1", ""); };
-OneDrive.start().then(signed).catch(e => { signed(false); say("r1", "✕ " + e.message, true); });
+:root{--bg:#f4f5f7;--card:#fff;--ink:#16202c;--mut:#667282;--line:#e1e5ea;--acc:#157a48;--fill:#157a48;--soft:#e4f5eb;--good:#0e7a43;--bad:#b3261e;--warn:#8a5300;--warnbg:#fff3dc;color-scheme:light dark}
+@media(prefers-color-scheme:dark){:root{--bg:#11161c;--card:#1a212a;--ink:#e8edf3;--mut:#98a5b4;--line:#2c3641;--acc:#5fd08a;--soft:#17352a;--good:#58c98c;--bad:#ff8a80;--warn:#f0bd6a;--warnbg:#3a2d14}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 -apple-system,system-ui,sans-serif}
+nav{position:sticky;top:0;z-index:5;background:var(--card);border-bottom:1px solid var(--line);display:flex;gap:4px;padding:8px 16px;align-items:center;overflow-x:auto}
+nav b{margin-right:12px;white-space:nowrap}nav button{border:0;background:none;color:var(--mut);padding:9px 13px;border-radius:9px;font:inherit;cursor:pointer;white-space:nowrap}nav button.on{background:var(--soft);color:var(--acc);font-weight:600}
+main{max-width:1060px;margin:0 auto;padding:18px 16px 80px}h1{font-size:22px;margin:0}h2{font-size:16px;margin:24px 0 8px}
+.bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:14px}.bar h1{margin-right:auto}
+.btn{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:9px;padding:9px 14px;font:inherit;cursor:pointer}.btn.p{background:var(--fill);border-color:var(--fill);color:#fff;font-weight:600}.btn.d{color:var(--bad)}.btn:focus-visible,.row:focus-visible,nav button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+input,select,textarea{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:9px;padding:9px 11px;min-width:0;width:100%}.bar input,.bar select{width:auto}.bar .q{flex:1 1 240px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}.stat{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px}.stat span{color:var(--mut);font-size:14px;display:block}.stat b{font-size:21px;font-variant-numeric:tabular-nums}
+.list{background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:hidden}.row{display:grid;grid-template-columns:52px 1fr auto;gap:10px;align-items:center;padding:11px 14px;border:0;border-bottom:1px solid var(--line);width:100%;text-align:left;background:none;color:inherit;font:inherit;cursor:pointer}.row:last-child{border-bottom:0}.row:hover{background:var(--soft)}
+.row .c{color:var(--mut);font-variant-numeric:tabular-nums}.row small,.mut{color:var(--mut);font-size:14px}.row .m{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}.row small{display:block;overflow-wrap:anywhere}
+.tag{font-size:13px;border-radius:6px;padding:1px 7px;background:var(--soft);color:var(--acc);white-space:nowrap}.tag.coc{background:var(--warnbg);color:var(--warn)}.tag.xong{background:none;color:var(--mut);padding:0}.tag.huy{color:var(--bad);background:none;padding:0}
+#calc{grid-template-columns:repeat(auto-fit,minmax(140px,1fr))}.good{color:var(--good)}.bad{color:var(--bad)}.warn{background:var(--warnbg);color:var(--warn);border-radius:9px;padding:9px 12px;margin:10px 0}.empty{padding:22px;color:var(--mut);text-align:center}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;font-size:15px}th,td{padding:9px 12px;text-align:right;border-bottom:1px solid var(--line);white-space:nowrap}th:first-child,td:first-child{text-align:left}th{color:var(--mut);font-weight:500}.scroll{overflow-x:auto}tr.sum td{font-weight:600}
+dialog{border:0;border-radius:14px;background:var(--bg);color:inherit;width:min(720px,100vw);max-height:94vh;padding:0}dialog::backdrop{background:#0008}dialog form{padding:18px}dialog header{display:flex;align-items:center;gap:10px;margin-bottom:12px}dialog header h1{flex:1}
+.g{display:grid;grid-template-columns:repeat(auto-fit,minmax(195px,1fr));gap:10px}.g label{font-size:14px;color:var(--mut)}.g label>*{display:block;margin-top:3px;color:var(--ink);font-size:16px}.g .w{grid-column:1/-1}
+footer{position:sticky;bottom:0;background:var(--bg);display:flex;gap:8px;padding:12px 0 2px;margin-top:14px;border-top:1px solid var(--line);flex-wrap:wrap}footer .btn.p{margin-left:auto}
+#toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:#16202c;color:#fff;border-radius:10px;padding:11px 16px;display:none;gap:14px;z-index:9}#toast button{background:none;border:0;color:#8dbdff;font:inherit;font-weight:600;cursor:pointer}
+@media(max-width:560px){dialog{max-height:100vh;height:100vh;border-radius:0;max-width:100vw}.row{grid-template-columns:36px 1fr auto;padding:11px}nav{padding:6px 8px}nav b{display:none}}
+.row.ppl{grid-template-columns:76px 1fr auto}.row.ppl .c{white-space:nowrap}
+.car{margin:14px 2px 0;font-size:15px;color:var(--mut)}.car button{border:0;background:none;padding:4px 0;margin-right:12px;font:inherit;color:var(--ink);cursor:pointer;text-align:left}.car button:hover{text-decoration:underline}.car .out{color:var(--warn)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:12px}.two>*{display:block;text-align:left;border:1px solid var(--line);background:var(--card);border-radius:12px;padding:18px;font:inherit;color:inherit;cursor:pointer}.two>*:hover,.two>*:focus-visible,.two>*:focus-within,.two.over>label{border-color:var(--acc);background:var(--soft)}.two b{display:block;font-size:17px;margin-bottom:4px}.two span{color:var(--mut);font-size:14px}.two input{position:absolute;opacity:0;width:1px;height:1px}@media(max-width:560px){.two{grid-template-columns:1fr}}
+.acts{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 14px}.note{background:var(--soft);border-radius:9px;padding:10px 12px;margin-bottom:10px}.pre{white-space:pre-wrap;background:var(--card);border:1px solid var(--line);border-radius:9px;padding:12px;font-size:15px}
+.tabs{display:flex;gap:8px;margin-bottom:12px}.tabs button{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:99px;padding:9px 15px;font:inherit;font-weight:600;cursor:pointer}.tabs button.on{background:var(--soft);border-color:var(--acc);color:var(--acc)}
+.cards{display:grid;gap:12px}.card>span:last-child{flex-wrap:wrap}.src{display:inline-block;border-radius:7px;padding:3px 10px;margin-left:6px;font-size:15px;font-weight:700;color:#fff;white-space:nowrap;background:var(--fill)}.card .hd{align-items:center}.card .hd>span:first-child{display:flex;align-items:center;gap:10px;min-width:0}.code{background:var(--fill);color:#fff;border-radius:7px;padding:2px 9px;font-size:18px;font-weight:700;font-variant-numeric:tabular-nums;flex:none}.card .hd b{font-size:19px;overflow-wrap:anywhere}.card .st{white-space:nowrap;font-size:15px}.card{display:block;width:100%;text-align:left;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:0;font:inherit;color:inherit;cursor:pointer}.card:hover,.card:focus-visible{border-color:var(--acc)}.card>span{display:flex;justify-content:space-between;gap:10px;padding:9px 14px}.card>span+span{border-top:1px solid var(--line)}.card .mid{display:block;padding:11px 14px}.card .mid b{font-size:17px}.card .mid>span{display:flex;justify-content:space-between;gap:10px;align-items:baseline}.card em{font-style:normal;color:var(--acc);font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}.card small{color:var(--mut);font-size:14px}
+.st{font-weight:600}.st.moi{color:var(--mut)}.st.coc{color:var(--warn)}.st.thue{color:var(--acc)}.st.huy{color:var(--bad)}
+.trip{max-width:680px;margin:0 auto}.top{display:flex;align-items:center;gap:10px;margin-bottom:14px}.top div{flex:1;min-width:0}.top h1{overflow-wrap:anywhere}
+.todo{display:flex;gap:10px;align-items:center;padding:9px 0;border-top:1px solid var(--line)}.todo i{font-style:normal;font-size:18px;width:20px;flex:none}.todo div{flex:1;min-width:0}.todo small{display:block;color:var(--mut);font-size:14px}.steps{display:grid;grid-template-columns:repeat(3,1fr);text-align:center;font-size:14px;color:var(--mut);margin-bottom:14px}.steps span{position:relative}.steps i{display:block;width:28px;height:28px;line-height:26px;border:1px solid var(--line);border-radius:8px;margin:0 auto 5px;font-style:normal;background:var(--card)}.steps .ok i{background:var(--fill);border-color:var(--fill);color:#fff}.steps .ok{color:var(--ink)}.steps span+span:before{content:"";position:absolute;top:13px;right:calc(50% + 22px);width:calc(100% - 44px);border-top:2px solid var(--line)}.steps .ok+.ok:before{border-color:var(--fill)}
+.sec{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:12px}.sec h2{margin:0 0 10px;display:flex;justify-content:space-between;align-items:center;gap:8px}.sec h2 .btn{font-size:15px;font-weight:400}.kv{display:flex;justify-content:space-between;gap:14px;padding:5px 0}.kv span{color:var(--mut)}.kv b{font-variant-numeric:tabular-nums;text-align:right;overflow-wrap:anywhere}.kv.t{border-top:1px solid var(--line);margin-top:5px;padding-top:10px}.kv.t span{color:var(--ink);font-weight:600}.when{display:grid;grid-template-columns:1fr 1fr;gap:12px}.when span,.lab{color:var(--mut);display:block;font-size:14px}.links{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}a.btn{text-decoration:none;display:inline-block}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:6px}.grid button{position:relative;aspect-ratio:1;border:0;padding:0;border-radius:8px;overflow:hidden;background:var(--line);cursor:pointer}.grid img{width:100%;height:100%;object-fit:cover;display:block}.grid button.v:after{content:"▶";position:absolute;left:6px;bottom:4px;color:#fff;text-shadow:0 0 4px #000;font-size:15px}.tag{position:absolute;left:5px;bottom:5px;background:#16202c;color:#fff;border-radius:5px;padding:1px 6px;font-size:13px;font-weight:600}.doc{display:flex;flex-direction:column;align-items:center;gap:12px;padding:12px;text-align:center;max-height:100%}.doc img{min-height:0;max-height:60vh!important;background:#fff}.doc b{overflow-wrap:anywhere}.pick{position:relative;overflow:hidden}.pick input{position:absolute;inset:0;opacity:0;cursor:pointer;padding:0}.pick:focus-within{outline:2px solid var(--acc);outline-offset:2px}
+.up{display:flex;gap:10px;align-items:center;font-size:14px;margin-top:8px}.up span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.up progress{width:90px;accent-color:var(--fill)}
+.go{position:sticky;bottom:0;background:var(--bg);padding:10px 0 calc(10px + env(safe-area-inset-bottom))}.go .btn{width:100%;padding:14px}
+#view{background:#000;color:#fff;width:100vw;max-width:100vw;height:100dvh;max-height:100dvh;border-radius:0}#view .in{display:grid;grid-template-rows:auto 1fr auto;height:100%}#view .in>div{display:flex;gap:8px;align-items:center;justify-content:space-between;padding:calc(10px + env(safe-area-inset-top)) 12px 10px}#view .in>div:last-child{padding:10px 12px calc(10px + env(safe-area-inset-bottom))}#view figure{margin:0;min-height:0;display:flex;align-items:center;justify-content:center}#view img,#view video{max-width:100%;max-height:100%}#view .btn{background:#222;color:#fff;border-color:#444}
+@media(max-width:640px){nav{position:fixed;top:auto;bottom:0;left:0;right:0;border:0;border-top:1px solid var(--line);padding:6px 6px calc(6px + env(safe-area-inset-bottom));justify-content:space-around;gap:0}nav b{display:none}nav button{padding:10px 8px;font-size:15px}main{padding:calc(14px + env(safe-area-inset-top)) 12px calc(90px + env(safe-area-inset-bottom))}.mac{display:none}body.one nav{display:none}.bar h1{flex:1 1 100%}body.one main{padding-bottom:0}.cards{grid-template-columns:1fr}dialog{height:100dvh;max-height:100dvh}dialog form{padding-top:calc(14px + env(safe-area-inset-top))}dialog footer{padding-bottom:calc(8px + env(safe-area-inset-bottom))}#toast{bottom:calc(84px + env(safe-area-inset-bottom));width:max-content;max-width:92vw}.btn{min-height:44px}}
+.src2{grid-template-columns:1fr 1fr}@media(max-width:480px){.src2{grid-template-columns:1fr}}.ask{display:grid;gap:8px;margin-bottom:10px}.ask label{display:flex;align-items:center;gap:10px;border:1px solid var(--line);background:var(--card);border-radius:9px;padding:11px 13px;cursor:pointer}.ask input{width:20px;height:20px;margin:0;accent-color:var(--fill);flex:none}[hidden]{display:none!important}.qr{background:#fff;color:#111;min-height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:20px;font-size:18px}.qr canvas{width:min(78vw,380px);height:auto}.qr b{font-size:22px}.qr .amt{font-size:32px;color:#c0261c}
+.dir{--acc:#1f5fae;--fill:#1f5fae;--soft:#e3eefb}body.mio{--bg:#eef8f2;--line:#cfe5d8}body.dir{--bg:#edf4fc;--line:#cddcef}
+@media(prefers-color-scheme:dark){.dir{--acc:#7db4ff;--soft:#1a2f4d}body.mio{--bg:#0c1a13;--card:#14251c;--line:#28442f}body.dir{--bg:#0c1624;--card:#142238;--line:#294163}}
+body.mio .sec h2,body.dir .sec h2{color:var(--acc)}.card{overflow:hidden}.card .hd{background:var(--soft)}
+</style></head><body>
+<nav><b>Miotan</b><button data-v="home">Hôm nay</button><button data-v="trips">Chuyến</button><button data-v="people">Khách</button><button data-v="fund">Quỹ</button><button data-v="report">Báo cáo</button></nav>
+<main id="main"></main><dialog id="dlg"></dialog><dialog id="view" aria-label="Xem ảnh"></dialog><div id="toast" role="status"></div>
+<script src="calc.js"></script><script src="rules.js"></script><script src="files.js"></script><script src="etc.js"></script><script src="qr.js"></script><script src="onedrive.js"></script><script src="cloud.js"></script><script>
+const $ = s => document.querySelector(s), n = Calc.n;
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => "&#" + c.charCodeAt(0) + ";");
+const dots = v => (v < 0 ? "−" : "") + String(Math.abs(Math.round(v))).replace(/\B(?=(\d{3})+$)/g, "."), vnd = v => dots(n(v)) + "đ";
+const local = d => new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10), today = () => local(new Date());
+const dm = s => s ? s.split("-").reverse().join("/") : "?", mon = s => s ? s.slice(5, 7) + "/" + s.slice(0, 4) : "";
+const ST = { moi: "Chờ cọc", coc: "Đã cọc", thue: "Đang thuê", xong: "Hoàn thành", huy: "Đã huỷ" };
+let CATS = ["Tiền bãi", "Trả người phụ", "Phí sạc", "Giao xe", "Bảo dưỡng", "Sửa chữa", "Bảo hiểm", "Trả nợ mua xe", "Chi cá nhân", "Điều chỉnh", "Khác"];
+let MONTHLY = [], HELPER = "Trả người phụ";
+const CLOUD = window.Cloud;       // set only in the OneDrive version (cloud.js); the Mac app talks to its own server
+let D = { customers: [], trips: [], ledger: [], media: [] }, view = location.hash.slice(1) || "home", F = { tab: "now", open: false, q: "", st: "", mo: "", a: "", b: "", pq: "", fm: "", fc: "" };
+async function api(path, body) {
+  if (CLOUD) return CLOUD.api(path, body);
+  const r = await fetch(path, body ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {}), j = await r.json();
+  if (!r.ok) throw Error(j.error || r.status); return j;
+}
+async function load() { D = await api("/api/all"); draw(); }
+const who = id => D.customers.find(c => c.id === id) || { name: "(chưa có tên)" };
+const byStart = (a, b) => (b.start || "9") < (a.start || "9") ? -1 : 1;
+let tt; function toast(msg, act, fn) { const t = $("#toast"); t.textContent = msg; if (act) { const b = document.createElement("button"); b.textContent = act; b.onclick = () => { t.style.display = "none"; fn(); }; t.append(b); } t.style.display = "flex"; clearTimeout(tt); tt = setTimeout(() => t.style.display = "none", act || msg.length > 60 ? 8000 : 3000); }
+const save = (table, row) => api("/api/save", { table, row });
+async function remove(table, id, what) { await api("/api/delete", { table, id }); $("#dlg").close(); await load(); toast("Đã xoá " + what, "Hoàn tác", async () => { await api("/api/delete", { table, id, undo: true }); load(); }); }
+
+const tripRow = t => { const c = who(t.customer_id), up = LIVE(t);
+  return `<button class="row" data-trip="${t.id}"><span class="c">${t.code ?? "–"}</span><span>${esc(c.name)} <span class="tag ${t.status}">${ST[t.status]}</span><small>${dm(t.start)}${t.start_time ? " " + t.start_time : ""}${t.end && t.end !== t.start ? " → " + dm(t.end) : ""}${t.source === "mioto" ? " · Mioto" : ""}${t.note ? " · " + esc(t.note) : ""}</small></span><span class="m">${up ? vnd(Calc.full(t)) + `<small>${t.total ? "dự kiến" : "mới có cọc"}</small>` : vnd(Calc.revenue(t))}</span></button>`; };
+const wd = s => ["CN", "T2", "T3", "T4", "T5", "T6", "T7"][new Date(s + "T12:00").getDay()], when = (d, h) => d ? `${h ? h + " " : ""}${wd(d)}, ${dm(d)}` : "Chưa rõ", K = v => dots(Math.floor(n(v) / 1000)) + "K";
+const card = t => { const s = (d, h) => d ? `${h ? h + " " : ""}${wd(d)}, ${dm(d).slice(0, 5)}` : "?", y = (t.start || "").slice(0, 4), pics = D.media.filter(m => m.trip_id === t.id && (m.kind === "truoc" || m.kind === "sau")).length;
+  const [l, v] = t.status === "xong" ? ["Doanh thu", Calc.revenue(t)] : t.status === "thue" ? ["Còn thu khi trả xe", Calc.left(t)] : t.status === "huy" ? ["Giữ lại", n(t.kept)] : ["Thu khi nhận", Calc.pickup(t)];
+  return `<button class="card ${t.source === "mioto" ? "" : "dir"}" data-trip="${t.id}"><span class="hd"><span><span class="code">${t.code ?? "–"}</span><b>${esc(who(t.customer_id).name)}</b></span><span class="st ${t.status}">${ST[t.status]}</span></span><span class="mid"><span><small>${s(t.start, t.start_time)} – ${s(t.end, t.end_time)}${y && y !== today().slice(0, 4) ? " · " + y : ""}</small><em>${t.total ? K(t.total) : ""}</em></span><small>${t.source === "mioto" ? "Mioto" : "Trực tiếp"}${pics ? ` · ${pics} ảnh/video` : ""}</small></span><span><small>${t.deposit ? depL(t.source, t.status) : "Giữ chỗ"}: <em>${K(t.deposit)}</em></small><small>${l}: <em>${K(v)}</em></small></span></button>`; };
+const cards = (ts, none) => ts.length ? `<div class="cards">${ts.map(card).join("")}</div>` : list([], none);
+const list = (rows, none) => `<div class="list">${rows.join("") || `<div class="empty">${none}</div>`}</div>`;
+const stat = (l, v, c) => `<div class="stat"><span>${l}</span><b class="${c || ""}">${v}</b></div>`;
+const opts = (a, v) => a.map(([k, l]) => `<option value="${esc(k)}"${String(k) === String(v ?? "") ? " selected" : ""}>${esc(l)}</option>`).join("");
+
+const V = {
+  home() {
+    const f = Calc.fund(D.trips, D.ledger), m = Calc.months(D.trips, D.ledger).find(x => x.month === today().slice(0, 7)) || { revenue: 0, cost: 0, profit: 0 };
+    const act = D.trips.filter(t => t.status === "thue"), up = D.trips.filter(t => t.status === "coc").sort((a, b) => -byStart(a, b));
+    const late = [...act.filter(t => t.end && t.end < today()).map(t => `${who(t.customer_id).name}: đã qua ngày trả ${dm(t.end)}, chưa đánh dấu Hoàn thành`), ...up.filter(t => t.start && t.start < today()).map(t => `${who(t.customer_id).name}: đã qua ngày nhận ${dm(t.start)}, vẫn ở trạng thái Đã cọc`)];
+    return `<div class="bar"><h1>Hôm nay, ${dm(today())}</h1><button class="btn p" data-do="newtrip">＋ Chuyến mới</button><button class="btn" data-do="spend">＋ Chi</button></div>
+    ${late.map(x => `<div class="warn">${esc(x)}</div>`).join("")}
+    <div class="stats">${stat("Trong quỹ", vnd(f.total))}${stat("Trong đó tiền cọc", vnd(f.held))}${stat("Được dùng", vnd(f.free), f.free < 0 ? "bad" : "good")}${stat("Doanh thu tháng này", vnd(m.revenue))}</div>
+    <div class="car">Xe: ${act.length ? act.map(t => `<button data-trip="${t.id}"><b class="out">đang thuê</b> · ${esc(who(t.customer_id).name)}${t.end ? " · trả " + (t.end_time ? t.end_time + " " : "") + dm(t.end) : ""}</button>`).join("") : '<b class="good">ở nhà</b>'}</div>${D.trips.some(t => t.status === "moi") ? `<h2>Khách đang hỏi, chờ cọc</h2>${cards(D.trips.filter(t => t.status === "moi").sort((a, b) => -byStart(a, b)), "")}` : ""}<h2>Chuyến sắp tới</h2>${cards(up, "Chưa có chuyến nào")}${CLOUD ? CLOUD.foot() : ""}`;
+  },
+  trips() {
+    const now = F.tab === "now", base = D.trips.filter(t => now === LIVE(t)), on = F.q || F.mo || F.a || F.b || (!now && F.st);
+    const months = [...new Set(base.map(t => (t.start || "").slice(0, 7)).filter(Boolean))].sort().reverse(); if (F.mo && !months.includes(F.mo)) months.push(F.mo);
+    const r = base.filter(t => { const c = who(t.customer_id); return (now || !F.st || t.status === F.st) && (!F.mo || (t.start || "").startsWith(F.mo)) && (!F.a || (t.end || t.start || "") >= F.a) && (!F.b || (t.start || "9") <= F.b) && Calc.matches(F.q, [t.code, c.name, c.phone, t.note, t.delivery, dm(t.start), dm(t.end), t.source === "mioto" ? "mioto" : "trực tiếp"]); }).sort(now ? (a, b) => (b.status === "thue") - (a.status === "thue") || -byStart(a, b) : byStart);
+    return `<div class="bar"><h1>Chuyến của tôi</h1><button class="btn" data-do="filter" aria-expanded="${!!(F.open || on)}">Tìm, lọc</button><button class="btn p" data-do="newtrip">＋ Chuyến mới</button></div>
+    <div class="tabs"><button data-tab="now" class="${now ? "on" : ""}">Chuyến hiện tại</button><button data-tab="old" class="${now ? "" : "on"}">Lịch sử chuyến</button></div>
+    ${F.open || on ? `<div class="bar"><input class="q" type="search" data-f="q" placeholder="Tên, SĐT, mã chuyến, ghi chú…" aria-label="Tìm chuyến" value="${esc(F.q)}"><select data-f="mo" aria-label="Tháng">${opts([["", "Mọi tháng"], ...months.map(m => [m, "Tháng " + mon(m)])], F.mo)}</select>${now ? "" : `<select data-f="st" aria-label="Trạng thái">${opts([["", "Mọi trạng thái"], ["xong", ST.xong], ["huy", ST.huy]], F.st)}</select>`}<input type="date" data-f="a" aria-label="Từ ngày" value="${F.a}"><span>→</span><input type="date" data-f="b" aria-label="Đến ngày" value="${F.b}">${on ? '<button class="btn" data-do="clear">Xoá lọc</button>' : ""}</div>` : ""}
+    <p class="mut">${r.length} chuyến${now ? "" : ` · Doanh thu ${vnd(r.reduce((s, t) => s + Calc.revenue(t), 0))}`}</p>${cards(r, on ? "Không tìm thấy chuyến nào" : now ? "Chưa có chuyến nào sắp tới" : "Chưa có chuyến nào")}`;
+  },
+  trip(id) {
+    const t = D.trips.find(t => t.id === +id); if (!t) return `<div class="empty">Không tìm thấy chuyến này</div>`;
+    const c = who(t.customer_id), nTrips = D.trips.filter(x => x.customer_id === c.id && c.id).length, lv = { coc: 1, thue: 2, xong: 3 }[t.status] || 0, asking = t.status === "moi", need = asking ? missing(t) : null, mio = t.source === "mioto", kv = (l, v, x = "") => `<div class="kv ${x}"><span>${l}</span><b>${v}</b></div>`, m = (l, v, x) => v == null ? "" : kv(l, vnd(v), x), km = t.odo_start && t.odo_end ? t.odo_end - t.odo_start : null, lim = t.days ? 350 * t.days : null;
+    const say = { moi: t.deposit ? `Chờ khách đồng ý hợp đồng và đặt cọc ${vnd(t.deposit)}` : "Khách đang hỏi, chưa thống nhất tiền cọc", coc: t.start ? `Chuyến sẽ bắt đầu lúc ${when(t.start, t.start_time)}` : "Chưa rõ ngày nhận xe", thue: t.end ? `Xe sẽ trả lúc ${when(t.end, t.end_time)}` : "Xe đang được thuê, chưa rõ ngày trả", huy: "Chuyến đã huỷ" + (t.kept ? `, giữ lại ${vnd(t.kept)}` : "") }[t.status];
+    return `<div class="trip"><div class="top"><button class="btn" data-do="back" aria-label="Quay lại">✕</button><div><h1>${esc(c.name)}</h1><span class="mut">Mã chuyến ${t.code ?? "–"}</span> <span class="src">${mio ? "Chuyến Mioto" : "Chuyến trực tiếp"}</span></div><button class="btn" data-edit="${t.id}">Sửa</button></div>
+    ${t.status === "huy" ? "" : (() => { const s = mio ? [["Giữ chỗ", lv > 0], ["Giao xe", lv > 1], ["Kết thúc", lv > 2]] : [["Giấy tờ", !asking || !need.docs.length], ["Hợp đồng", !asking || t.contract_at], ["Đặt cọc", lv > 0], ["Giao xe", lv > 1], ["Kết thúc", lv > 2]]; return `<div class="steps" style="grid-template-columns:repeat(${s.length},1fr)">${s.map(([x, k], i) => `<span class="${k ? "ok" : ""}"><i>${k ? "✓" : i + 1}</i>${x}</span>`).join("")}</div>`; })()}
+    ${say ? `<div class="note">${say}</div>` : ""}
+    ${asking ? todo(t, need) : ""}
+    <section class="sec"><h2>Khách thuê</h2><b>${esc(c.name)}</b> <span class="mut">· ${nTrips} chuyến</span><div class="links">${c.phone ? `<a class="btn" href="tel:${esc(c.phone)}">Gọi ${esc(c.phone)}</a><a class="btn" href="sms:${esc(c.phone)}">Nhắn tin</a>` : ""}<button class="btn" data-person="${c.id}">Giấy tờ, địa chỉ</button></div></section>
+    <section class="sec"><h2>Thời gian thuê xe</h2><div class="when"><div><span>Nhận xe</span><b>${when(t.start, t.start_time)}</b></div><div><span>Trả xe</span><b>${when(t.end, t.end_time)}</b></div></div><p style="margin:10px 0 0"><span class="lab">Địa chỉ giao xe</span>${esc(t.delivery || "184 Nguyễn Xí, Bình Thạnh, TP.HCM")}</p></section>
+    <section class="sec"><h2>Bảng tính giá</h2>${t.unit_price ? kv("Đơn giá", vnd(t.unit_price) + "/ngày" + (t.days ? ` × ${t.days}` : "")) : ""}${m("Thành tiền", t.total)}${m(t.deposit ? depL(t.source, t.status) : "Giữ chỗ", t.deposit)}${m("Thanh toán khi nhận xe", t.collect)}${t.surcharge ? m("Phụ thu giao sớm/trả muộn", t.surcharge) : ""}${t.discount ? m("Giảm giá", -t.discount) : ""}${kv(t.paid_start != null && Calc.left(t) ? "Tổng tiền thuê phải thu" : "Thu khi nhận xe", vnd(Calc.pickup(t)), "t")}${t.paid_start != null && Calc.left(t) ? kv("Đã thu khi giao xe", vnd(t.paid_start)) + kv(t.status === "xong" ? "Đã thu khi trả xe" : "Còn thu khi trả xe", `<span style="color:var(--${t.status === "xong" ? "good" : "warn"})">${vnd(Calc.left(t))}</span>`) : ""}${mio ? m("Cộng ví chủ xe", t.wallet) : ""}</section>
+    ${gallery(t, "truoc", "Trước chuyến")}${gallery(t, "sau", "Sau chuyến")}
+    <section class="sec"><h2>Số km và phí sạc</h2>${kv("ODO nhận", t.odo_start ? dots(t.odo_start) + " km" : "–")}${kv("ODO trả", t.odo_end ? dots(t.odo_end) + " km" : "–")}${km != null ? kv("Đã đi", `${dots(km)} km${lim ? ` / ${dots(lim)} km` : ""}`) : ""}${kv("Phí sạc thu khách", t.charge == null ? "–" : vnd(t.charge))}${Calc.overKm(t) ? kv(`Vượt giới hạn ${dots(Calc.overKm(t))} km`, t.over_fee ? vnd(t.over_fee) : "Không thu") : ""}${kv(t.status === "xong" ? "Doanh thu" : "Doanh thu dự kiến", vnd(t.status === "huy" ? Calc.revenue(t) : Calc.full(t)), "t")}${t.etc_fee || t.clean_fee ? `<p class="mut" style="margin:8px 0 0">Thu hộ, không tính vào doanh thu: ${[t.etc_fee && "ETC " + vnd(t.etc_fee), t.clean_fee && "vệ sinh " + vnd(t.clean_fee)].filter(Boolean).join(", ")}</p>` : ""}${t.status === "xong" ? '<div class="links"><button class="btn" data-step="xong">Tính phí</button></div>' : ""}</section>
+    ${gallery(t, "giayto", "Ảnh giấy tờ, đơn thuê")}${gallery(t, "hopdong", "Hợp đồng")}
+    <section class="sec"><h2>Tạo hợp đồng, lịch, tin nhắn</h2>${actions(t)}</section>${t.note ? `<section class="sec"><h2>Ghi chú</h2><div style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(t.note)}</div></section>` : ""}
+    ${asking ? `<div class="go"><button class="btn p" data-step="${next(t, need)[0]}">${next(t, need)[1]}</button></div>` : t.status === "coc" ? `<div class="go"><button class="btn p" data-step="thue">Giao xe</button></div>` : t.status === "thue" ? `<div class="go"><button class="btn p" data-step="xong">Nhận lại xe, tính phí</button></div>` : ""}</div>`;
+  },
+  people() {
+    const r = D.customers.map(c => ({ c, t: D.trips.filter(t => t.customer_id === c.id).sort(byStart) })).map(x => ({ ...x, paid: x.t.reduce((s, t) => s + Calc.paid(t), 0) }))
+      .filter(x => Calc.matches(F.pq, [x.c.name, x.c.phone, x.c.id_no, x.c.lic_no, x.c.address, x.c.contact, x.c.note])).sort((a, b) => b.paid - a.paid);
+    return `<div class="bar"><h1>Khách</h1><button class="btn p" data-do="newperson">＋ Khách mới</button></div><div class="bar"><input class="q" type="search" data-f="pq" placeholder="Tên, SĐT, CCCD, GPLX, địa chỉ…" aria-label="Tìm khách" value="${esc(F.pq)}"></div>
+    <p class="mut">${r.length} khách, xếp theo tổng tiền đã trả</p>${list(r.map(({ c, t, paid }) => `<button class="row ppl" data-person="${c.id}"><span class="c">${t.length} chuyến</span><span>${esc(c.name)}<small>${esc(c.phone || "Chưa có SĐT")}${t[0] ? " · gần nhất " + dm(t[0].start) : ""}</small></span><span class="m">${vnd(paid)}</span></button>`), "Không tìm thấy khách nào")}`;
+  },
+  fund() {
+    const f = Calc.fund(D.trips, D.ledger);
+    const all = [...D.trips.flatMap(Calc.fundLines).map(x => ({ date: x.date, amount: x.amount, cat: "Chuyến", title: who(x.trip.customer_id).name + (x.trip.code ? ` (${x.trip.code})` : ""), sub: x.what, attr: `data-trip="${x.trip.id}"` })), ...D.ledger.map(l => ({ date: l.date, amount: l.amount, cat: l.category, title: l.category, sub: l.note, attr: `data-led="${l.id}"` }))].sort((a, b) => a.date < b.date ? 1 : -1);
+    const months = [...new Set(all.map(x => x.date.slice(0, 7)))], r = all.filter(x => (!F.fm || x.date.startsWith(F.fm)) && (!F.fc || x.cat === F.fc)), m = today().slice(0, 7);
+    return `<div class="bar"><h1>Quỹ</h1><button class="btn" data-do="audit">Kiểm quỹ</button><button class="btn" data-do="earn">＋ Thu</button><button class="btn p" data-do="spend">＋ Chi</button></div>
+    <div class="stats">${stat("Trong quỹ", vnd(f.total))}${stat("Trong đó tiền cọc", vnd(f.held))}${stat("Được dùng", vnd(f.free), f.free < 0 ? "bad" : "good")}</div>
+    <h2>Trả hằng tháng, tháng ${mon(m)}</h2><div class="bar">${MONTHLY.map(([c, a]) => { const done = D.ledger.some(l => l.category === c && (l.months || "").split(",").includes(m)); return `<button class="btn" data-monthly="${c}">${done ? "✓ " : ""}${c} ${vnd(a)}</button>`; }).join("")}</div>
+    <h2>Lịch sử</h2><div class="bar"><select data-f="fm" aria-label="Tháng">${opts([["", "Mọi tháng"], ...months.map(m => [m, "Tháng " + mon(m)])], F.fm)}</select><select data-f="fc" aria-label="Loại">${opts([["", "Mọi loại"], ["Chuyến", "Chuyến"], ...CATS.map(c => [c, c])], F.fc)}</select><span class="mut">Cộng: ${vnd(r.reduce((s, x) => s + x.amount, 0))}</span></div>
+    ${list(r.map(x => `<button class="row" ${x.attr}><span class="c">${x.date.slice(8)}/${x.date.slice(5, 7)}</span><span>${esc(x.title)}<small>${esc(x.sub || "")}</small></span><span class="m ${x.amount < 0 ? "bad" : "good"}">${x.amount > 0 ? "+" : ""}${vnd(x.amount)}</span></button>`), "Không có khoản nào")}`;
+  },
+  report() {
+    const m = Calc.months(D.trips, D.ledger), S = k => m.reduce((s, x) => s + k(x), 0), cat = c => x => x.cats[c] || 0;
+    const cols = [["Chuyến", x => x.trips, 1], ["Doanh thu", x => x.revenue], ["Chi phí xe", x => x.cost - cat("Trả nợ mua xe")(x)], ["Trả nợ", cat("Trả nợ mua xe")], ["Còn lại", x => x.profit], ["Tiền bãi", cat("Tiền bãi")], [HELPER.replace(/^Trả /, ""), cat(HELPER)], ["Sạc", cat("Phí sạc")], ["Bảo dưỡng, sửa", x => cat("Bảo dưỡng")(x) + cat("Sửa chữa")(x)], ["Khác", x => cat("Giao xe")(x) + cat("Bảo hiểm")(x) + cat("Khác")(x)]];
+    const cell = (v, raw) => `<td class="${!raw && v < 0 ? "bad" : ""}">${raw ? v : v ? dots(v) : "–"}</td>`;
+    return `<div class="bar"><h1>Báo cáo</h1></div><div class="stats">${stat("Tổng doanh thu", vnd(S(x => x.revenue)))}${stat("Chi phí xe", vnd(S(x => x.cost) - S(cat("Trả nợ mua xe"))))}${stat("Đã trả nợ mua xe", vnd(-S(cat("Trả nợ mua xe"))))}${stat("Còn lại", vnd(S(x => x.profit)), S(x => x.profit) < 0 ? "bad" : "good")}</div>
+    <h2>Theo tháng</h2><div class="list scroll"><table><tr><th>Tháng</th>${cols.map(c => `<th>${c[0]}</th>`).join("")}</tr>${m.map(x => `<tr><td>${mon(x.month)}</td>${cols.map(c => cell(c[1](x), c[2])).join("")}</tr>`).join("")}<tr class="sum"><td>Cộng</td>${cols.map(c => cell(S(c[1]), c[2])).join("")}</tr></table></div>
+    <h2>Tiền sạc</h2><div class="stats">${stat("Khách đã trả", vnd(S(x => x.chargeIn)))}${stat("Đã trả hãng sạc", vnd(-S(cat("Phí sạc"))))}${stat("Chênh lệch", vnd(S(x => x.chargeIn) + S(cat("Phí sạc"))))}</div>
+    <p class="mut">Chuyến tính vào tháng nhận xe. Chi cá nhân và Điều chỉnh (${vnd(S(x => x.other))}) làm giảm quỹ nhưng không tính là chi phí xe.</p>`;
+  }
+};
+function draw() { document.querySelectorAll("nav button").forEach(b => b.classList.toggle("on", b.dataset.v === view.split("/")[0] || (b.dataset.v === "trips" && view.startsWith("trip/")))); const [v, id] = view.split("/"); document.body.classList.toggle("one", v === "trip"); const src = v === "trip" ? (D.trips.find(t => t.id === +id) || {}).source : ""; document.body.classList.toggle("mio", src === "mioto"); document.body.classList.toggle("dir", !!src && src !== "mioto"); $("#main").innerHTML = (V[v] || V.home)(id); if (v === "trip") { const t = D.trips.find(t => t.id === +id); if (t) wireActions($("#main"), t); } }
+const go = v => { view = v; if (location.hash.slice(1) !== v) location.hash = v; draw(); scrollTo(0, 0); };
+
+// ---- forms
+const LIVE = t => t.status !== "xong" && t.status !== "huy", depL = (src, st) => src === "mioto" ? "Giữ chỗ (Thanh toán qua Mioto)" : st === "moi" ? "Giữ chỗ (chưa thanh toán)" : "Giữ chỗ (đã thanh toán)";
+const money = (k, l, v) => `<label>${l}<input name="${k}" data-money inputmode="numeric" value="${v == null ? "" : dots(v)}"></label>`;
+const text = (k, l, v, x = "") => `<label class="${x.includes("wide") ? "w" : ""}">${l}<input name="${k}" value="${esc(v)}" ${x.replace("wide", "")}></label>`;
+const pick = (k, l, a, v) => `<label>${l}<select name="${k}">${opts(a, v)}</select></label>`;
+function form(title, body, foot, onsave) {
+  const d = $("#dlg"); d.innerHTML = `<form method="dialog"><header><h1>${esc(title)}</h1><button type="button" class="btn" data-x>Đóng</button></header>${body}<footer>${foot || ""}<button class="btn p">Lưu</button></footer></form>`;
+  const f = d.querySelector("form"); d.querySelector("[data-x]").onclick = () => d.close();
+  f.addEventListener("input", e => { if (e.target.dataset.money != null) { const v = e.target.value.replace(/\D/g, ""); e.target.value = v ? dots(+v) : ""; } });
+  f.onsubmit = async e => { e.preventDefault(); const b = f.querySelector(".btn.p"); b.disabled = true; try { const r = await onsave(read(f)); if (r !== false) { d.close(); await load(); toast("✓ Đã lưu"); if (typeof r === "function") r(); } } catch (x) { toast("Lỗi: " + x.message); } b.disabled = false; };
+  if (!d.open) d.showModal(); d.scrollTop = 0; return f;
+}
+const read = f => { const o = {}; for (const e of f.elements) if (e.name && e.type !== "radio") o[e.name] = e.dataset.money != null ? (e.value ? +e.value.replace(/\D/g, "") : null) : e.value.trim(); return o; };
+
+function tripForm(t, x = {}) {
+  const isNew = !t.id, next = nextCode(), was = isNew ? "" : t.status; if (isNew) { t = { source: "mioto", ...t }; t.status = t.source === "mioto" ? "coc" : "moi"; t.code = t.status === "moi" ? "" : next; }
+  const names = [...D.customers].sort((a, b) => a.name.localeCompare(b.name, "vi"));
+  const f = form(isNew ? "Chuyến mới" : `Chuyến ${t.code ?? ""} ${who(t.customer_id).name}`, `<div id="warn"></div>${(x.warn || []).map(w => `<div class="warn">${esc(w)}</div>`).join("")}${x.info ? `<div class="note">${esc(x.info)}</div>` : ""}
+  <div class="g">${pick("customer_id", "Khách", [["", "Khách mới…"], ...names.map(c => [c.id, c.name + (c.phone ? " · " + c.phone : "")])], t.customer_id)}${text("code", "Mã chuyến", t.code ?? "", 'inputmode="numeric" pattern="[0-9]*"')}${pick("status", "Trạng thái", Object.entries(ST), t.status)}${pick("source", "Đặt qua", [["mioto", "Mioto"], ["truc tiep", "Trực tiếp"]], t.source)}</div>
+  <div id="nn"><h2>Khách mới</h2><div class="g">${PERSON.map(([k, l, a]) => text("c_" + k, l, (t.profile || {})[k], a)).join("")}</div></div>
+  <h2>Thời gian</h2><div class="g">${text("start", "Ngày nhận", t.start, 'type="date"')}${text("start_time", "Giờ nhận", t.start_time, 'type="time"')}${text("end", "Ngày trả", t.end, 'type="date"')}${text("end_time", "Giờ trả", t.end_time, 'type="time"')}${text("days", "Số ngày thuê", t.days ?? "", 'inputmode="numeric" pattern="[0-9]*"')}${text("delivery", "Địa chỉ giao xe", t.delivery)}</div>
+  <h2>Tiền thuê</h2><div class="g">${money("unit_price", "Đơn giá/ngày", t.unit_price)}${money("total", "Thành tiền", t.total)}${money("deposit", "Giữ chỗ", t.deposit)}<label id="dd">Ngày nhận cọc<input name="deposit_date" type="date" value="${esc(t.deposit_date)}"></label>${money("collect", "Thu khách khi nhận xe", t.collect)}${money("wallet", "Ví Mioto", t.wallet)}${money("surcharge", "Phụ thu giao sớm/trả muộn", t.surcharge)}${money("discount", "Giảm giá", t.discount)}</div>
+  <h2>Khi trả xe</h2><div class="g">${money("odo_start", "ODO nhận", t.odo_start)}${money("odo_end", "ODO trả", t.odo_end)}${money("charge", "Phí sạc thu khách", t.charge)}${money("over_fee", "Phí vượt giới hạn km", t.over_fee)}${money("paid_start", "Tiền thuê đã thu khi giao xe (trống = thu đủ)", t.paid_start)}</div><p class="mut" id="km"></p>
+  <div id="cx"><h2>Khi huỷ</h2><div class="g">${money("kept", "Tiền giữ lại (0 = hoàn hết)", t.kept)}${text("cancel_date", "Ngày huỷ", t.cancel_date, 'type="date"')}</div></div>
+  <h2>Ghi chú</h2><textarea name="note" rows="3" aria-label="Ghi chú">${esc(t.note)}</textarea><div class="stats" style="margin-top:12px" id="calc"></div>`,
+  isNew ? "" : `<button type="button" class="btn d" data-del>Xoá</button>${t.folder && !CLOUD ? '<button type="button" class="btn" data-open>Mở thư mục</button>' : ""}<button type="button" class="btn" data-who>Xem khách</button>`,
+  async o => {
+    const b = o.odo_start && o.odo_end && o.odo_end < o.odo_start ? "ODO trả nhỏ hơn ODO nhận" : !o.customer_id && !o.c_name ? "Cần chọn khách hoặc nhập tên khách mới" : o.status !== "moi" && !o.start && !o.deposit_date ? "Cần có ngày nhận hoặc ngày nhận cọc" : o.start && o.end && o.end < o.start ? "Ngày trả trước ngày nhận" : o.code && D.trips.some(x => x.id !== t.id && x.code === +o.code) ? `Mã chuyến ${o.code} đã có` : "";
+    if (b) { toast(b); return false; }
+    const p = {}; for (const [k] of PERSON) { p[k] = o["c_" + k]; delete o["c_" + k]; }
+    const dup = !o.customer_id && p.id_no && D.customers.find(c => c.id_no === p.id_no); if (dup) { toast(`Số CCCD này đã có: ${dup.name}. Hãy chọn khách đó ở ô Khách.`); return false; }
+    if (!o.customer_id) { o.customer_id = (await save("customers", p)).id; await load(); f.customer_id.innerHTML += `<option value="${o.customer_id}">${esc(p.name)}</option>`; f.customer_id.value = o.customer_id; }
+    else if (x.fill && +o.customer_id === x.fill.id) await save("customers", x.fill);
+    if (o.source === "mioto" && o.status === "moi") o.status = "coc";
+    if (o.status === "moi" || (was === "moi" && o.status === "huy")) o.deposit_date = null; if (was === "moi" && o.status === "huy") o.deposit = null;
+    if ((!was || was === "moi") && o.source !== "mioto" && LIVE(o) && o.status !== "moi" && o.deposit && !o.deposit_date) o.deposit_date = today();
+    const row = await save("trips", { ...o, id: t.id }); t.id = row.id;
+    for (const [i, p] of (x.photos || []).entries()) { toast(`Đang lưu ảnh ${i + 1}/${x.photos.length}…`); await sendFile(row.id, "giayto", p.file); }
+    return () => go("trip/" + row.id);
+  });
+  let typed = t.charge != null;
+  const upd = e => {
+    if (e && e.target.name === "charge") typed = !!f.charge.value;
+    if (e && /^(total|deposit)$/.test(e.target.name)) { const o = read(f); if (o.total != null) f.collect.value = dots(Math.max(0, o.total - n(o.deposit))); }
+    if (isNew && e && e.target.name === "source") f.status.value = f.source.value === "mioto" ? "coc" : "moi";
+    if (isNew && e && /^(source|status)$/.test(e.target.name) && (!f.code.value || +f.code.value === next)) f.code.value = f.status.value === "moi" ? "" : next;
+    let o = read(f); if (!typed && Calc.chargeFor(o) != null) { f.charge.value = dots(Calc.chargeFor(o)); o = read(f); }
+    if (e && e.target.name === "status" && o.status === "huy" && !o.cancel_date) f.cancel_date.value = today();
+    const km = o.odo_end - o.odo_start; $("#km").textContent = o.odo_start && o.odo_end ? (km < 0 ? "⚠︎ ODO trả nhỏ hơn ODO nhận" : `${dots(km)} km × 600đ = ${vnd(km * 600)}`) : "";
+    $("#nn").style.display = o.customer_id ? "none" : ""; $("#cx").style.display = o.status === "huy" ? "" : "none";
+    f.wallet.parentElement.style.display = o.source === "mioto" ? "" : "none"; f.deposit.parentElement.firstChild.data = depL(o.source, o.status); $("#dd").style.display = o.source === "mioto" || o.status === "moi" ? "none" : "";
+    $("#calc").innerHTML = stat("Thu khi nhận xe", vnd(Calc.pickup(o))) + stat("Thu nhập", vnd(Calc.income(o))) + stat("Phí sạc", vnd(o.charge)) + stat(o.status === "xong" ? "Doanh thu" : "Doanh thu dự kiến", vnd(Calc.full(o)));
+    const ov = o.status === "xong" ? [] : Calc.overlaps({ ...o, id: t.id }, D.trips); $("#warn").innerHTML = ov.map(x => `<div class="warn">Trùng lịch với ${esc(who(x.customer_id).name)} (${ST[x.status]}): ${dm(x.start)} → ${dm(x.end)}</div>`).join("");
+  };
+  f.addEventListener("input", upd); upd();
+  const on = (s, fn) => { const b = f.querySelector(s); if (b) b.onclick = fn; };
+  on("[data-del]", () => remove("trips", t.id, "chuyến")); on("[data-open]", () => api("/api/open", { id: t.id }).catch(x => toast(x.message))); on("[data-who]", () => personForm(who(t.customer_id)));
+}
+function personForm(c) {
+  const ts = D.trips.filter(t => t.customer_id === c.id && c.id).sort(byStart), S = k => ts.reduce((s, t) => s + k(t), 0);
+  const f = form(c.id ? c.name : "Khách mới", `${c.id ? `<div class="stats">${stat("Số chuyến", ts.length)}${stat("Khách đã trả", vnd(S(Calc.paid)))}${stat("Doanh thu", vnd(S(Calc.revenue)))}</div><h2>Các chuyến</h2>${list(ts.map(tripRow), "Chưa có chuyến")}<h2>Thông tin</h2>` : ""}
+  <div class="g">${text("name", "Họ tên", c.name, "required")}${text("phone", "SĐT", c.phone, 'inputmode="tel"')}${text("id_no", "Số CCCD", c.id_no, 'inputmode="numeric"')}${text("id_date", "Ngày cấp CCCD", c.id_date, 'placeholder="dd/mm/yyyy"')}${text("dob", "Ngày sinh", c.dob, 'placeholder="dd/mm/yyyy"')}${text("lic_no", "Số GPLX", c.lic_no, 'inputmode="numeric"')}${text("lic_date", "Ngày cấp GPLX", c.lic_date, 'placeholder="dd/mm/yyyy"')}${text("lic_class", "Hạng", c.lic_class)}${text("address", "Địa chỉ thường trú", c.address, "wide")}${text("contact", "Địa chỉ liên lạc", c.contact, "wide")}${text("note", "Ghi chú", c.note, "wide")}</div>`,
+  c.id && !ts.length ? '<button type="button" class="btn d" data-del>Xoá</button>' : "", async o => {
+    const dup = o.id_no && D.customers.find(x => x.id !== c.id && x.id_no === o.id_no); if (dup) { toast("Số CCCD này đã có: " + dup.name); return false; } await save("customers", { ...o, id: c.id }); });
+  const b = f.querySelector("[data-del]"); if (b) b.onclick = () => remove("customers", c.id, "khách");
+}
+function ledForm(l, sign) {
+  sign = l.id ? (l.amount < 0 ? -1 : 1) : sign; const ts = [...D.trips].sort(byStart);
+  const f = form(l.id ? "Sửa khoản " + (sign < 0 ? "chi" : "thu") : sign < 0 ? "Khoản chi" : "Khoản thu", `<div id="lw"></div><div class="g">${money("amount", "Số tiền", l.amount == null ? null : Math.abs(l.amount))}${pick("category", "Loại", CATS.map(c => [c, c]), l.category || (sign < 0 ? "Phí sạc" : "Khác"))}${text("date", "Ngày", l.date || today(), 'type="date" required')}<label id="lm">Cho tháng<input name="months" value="${esc(l.months)}" placeholder="2026-12"></label>${pick("trip_id", "Thuộc chuyến", [["", "Không"], ...ts.map(t => [t.id, `${t.code ?? "–"} ${who(t.customer_id).name}`])], l.trip_id)}${text("note", "Ghi chú", l.note, "wide")}</div>`,
+  l.id ? '<button type="button" class="btn d" data-del>Xoá</button>' : "", async o => { if (!o.amount) { toast("Cần nhập số tiền"); return false; } if (!MONTHLY.some(m => m[0] === o.category)) o.months = ""; await save("ledger", { ...o, amount: sign * o.amount, id: l.id }); });
+  const upd = () => { const o = read(f), m = MONTHLY.some(x => x[0] === o.category); $("#lm").style.display = m ? "" : "none"; if (m && !o.months) f.months.value = o.date.slice(0, 7);
+    const w = m && f.months.value.split(",").filter(x => D.ledger.some(y => y.id !== l.id && y.category === o.category && (y.months || "").split(",").includes(x.trim()))); $("#lw").innerHTML = w && w.length ? `<div class="warn">${o.category} tháng ${w.map(x => mon(x.trim())).join(", ")} đã được ghi rồi</div>` : ""; };
+  f.addEventListener("input", upd); upd(); const b = f.querySelector("[data-del]"); if (b) b.onclick = () => remove("ledger", l.id, "khoản này");
+}
+function audit() {
+  const total = Calc.fund(D.trips, D.ledger).total;
+  const f = form("Kiểm quỹ", `<p>Miotan đang ghi <b>${vnd(total)}</b>. Nhập số tiền thật bạn đang có:</p><div class="g">${money("real", "Số tiền thật", null)}</div><p id="df" class="mut"></p>`, "", async o => {
+    if (o.real == null) { toast("Cần nhập số tiền thật"); return false; } if (o.real === total) return; await save("ledger", { date: today(), category: "Điều chỉnh", amount: o.real - total, note: "Kiểm quỹ: số thật " + vnd(o.real) }); });
+  f.addEventListener("input", () => { const r = read(f).real; $("#df").textContent = r == null ? "" : r === total ? "Khớp, không cần điều chỉnh." : `Lệch ${r > total ? "+" : ""}${vnd(r - total)}. Bấm Lưu để thêm một dòng Điều chỉnh.`; });
+}
+// ---- papers: contract, calendar, message (same code as Photo to Text)
+const PERSON = [["name", "Họ tên", ""], ["phone", "SĐT", 'inputmode="tel"'], ["id_no", "Số CCCD", 'inputmode="numeric"'], ["id_date", "Ngày cấp CCCD", 'placeholder="dd/mm/yyyy"'], ["dob", "Ngày sinh", 'placeholder="dd/mm/yyyy"'], ["lic_no", "Số GPLX", 'inputmode="numeric"'], ["lic_date", "Ngày cấp GPLX", 'placeholder="dd/mm/yyyy"'], ["lic_class", "Hạng", ""], ["address", "Địa chỉ thường trú", "wide"], ["contact", "Địa chỉ liên lạc", "wide"]];
+const b64 = file => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result.split(",")[1]); r.onerror = () => no(Error("Không mở được " + file.name)); r.readAsDataURL(file); });
+const actions = t => `<div class="acts"><button type="button" class="btn" data-act="contract">${t.contract_at ? "✓ " : ""}Hợp đồng Word</button><button type="button" class="btn" data-act="calendar">${t.cal_at ? "✓ " : ""}Thêm vào Lịch</button><button type="button" class="btn" data-act="message">${t.msg_at ? "✓ " : ""}Gửi tin nhắn</button>${!CLOUD && D.media.some(m => m.trip_id === t.id) ? '<button type="button" class="btn mac" data-act="open-media">Mở thư mục ảnh</button>' : ""}</div>`;
+function wireActions(f, t) {
+  f.querySelectorAll("[data-act]").forEach(b => b.onclick = async () => {
+    const a = b.dataset.act, url = "/api/" + a;
+    b.disabled = true;
+    try {
+      if (CLOUD) await CLOUD.act(a, t);
+      else if (a === "open-media") await api(url, { id: t.id });
+      else if (a === "contract") {
+        const { blank } = await api(url, { id: t.id, check: true }); if (blank.length && !confirm(`Còn trống: ${blank.join(", ")}.\n\nVẫn tạo file?`)) return;
+        const r = await api(url, { id: t.id }), bin = Uint8Array.from(atob(r.data), c => c.charCodeAt(0)), l = document.createElement("a");
+        l.href = URL.createObjectURL(new Blob([bin])); l.download = r.file; l.click(); setTimeout(() => URL.revokeObjectURL(l.href), 9000); toast(`✓ ${r.file} đã lưu vào chuyến và thư mục Downloads${r.note ? " (" + r.note + ")" : ""}`); await load();
+      } else {
+        const cal = a === "calendar", at = cal ? t.cal_at : t.msg_at, p = await api(url, { id: t.id, preview: true });
+        if (!confirm(`${at ? `⚠︎ Đã ${cal ? "thêm vào Lịch" : "gửi"} lúc ${at}. Làm lại sẽ bị trùng.\n\n` : ""}${cal ? `Thêm vào lịch «${p.to}»?` : `Gửi tin nhắn này tới ${p.to}?`}\n\n${p.text}`)) return;
+        await api(url, { id: t.id }); await load(); toast(cal ? "✓ Đã thêm vào Lịch" : "✓ Đã gửi, kiểm tra trong Tin nhắn");
+      }
+    } catch (x) { toast("Lỗi: " + x.message); } finally { b.disabled = false; }
+  });
+}
+
+// ---- photos and videos: each file is saved to the trip as soon as it is chosen
+const VID = /\.(mp4|mov|m4v)$/i, UP = []; let upBusy = false;
+const upRow = u => `<div class="up" id="up${u.id}"><span>${esc(u.file.name)}</span>${u.error ? `<span class="bad">${esc(u.error)}</span><button class="btn" data-retry="${u.id}">Thử lại</button><button class="btn" data-drop="${u.id}">Bỏ</button>` : `<progress max="1" value="${u.p}"></progress>`}</div>`;
+const src = (m, big) => CLOUD ? CLOUD.src(m, big) : `src="/${big ? "media" : "thumb"}/${m.id}"`;
+const DOC = /\.(pdf|docx?)$/i, docTag = f => /pdf$/i.test(f) ? "PDF" : "Word";
+const gallery = (t, k, title) => { const ms = D.media.filter(m => m.trip_id === t.id && m.kind === k), us = UP.filter(u => u.trip === t.id && u.kind === k), [add, acc] = { giayto: ["Ảnh", "image/*"], hopdong: ["PDF, Word, ảnh", ".pdf,.doc,.docx,image/*"] }[k] || ["Ảnh, video", "image/*,video/*"];
+  return `<section class="sec"><h2>${title}${ms.length ? ` (${ms.length})` : ""}<label class="btn pick">＋ ${add}<input type="file" data-up="${k}" data-t="${t.id}" accept="${acc}" multiple aria-label="Thêm vào ${title}"></label></h2>${ms.length ? `<div class="grid">${ms.map(m => `<button data-media="${m.id}" class="${VID.test(m.file) ? "v" : ""}" aria-label="${esc(m.name)}"><img ${src(m)} alt="" loading="lazy">${DOC.test(m.file) ? `<span class="tag">${docTag(m.file)}</span>` : ""}</button>`).join("")}</div>` : us.length ? "" : '<span class="mut">Chưa có</span>'}${us.map(upRow).join("")}</section>`; };
+const sendFile = (trip, kind, file, onp) => CLOUD ? CLOUD.send(trip, kind, file, onp) : new Promise((ok, no) => { const x = new XMLHttpRequest(); x.open("POST", `/api/media?trip=${trip}&kind=${kind}&name=${encodeURIComponent(file.name)}`); x.setRequestHeader("X-Miotan", "1"); x.upload.onprogress = e => onp && e.lengthComputable && onp(e.loaded / e.total);
+  x.onload = () => { let j = {}; try { j = JSON.parse(x.responseText); } catch {} x.status === 200 ? ok(j) : no(Error(j.error || "Lỗi " + x.status)); }; x.onerror = () => no(Error("Mất kết nối")); x.send(file); });
+async function pump() {
+  if (upBusy) return; upBusy = true; let done = 0;
+  for (let u; u = UP.find(u => !u.error);) {
+    try { const m = await sendFile(u.trip, u.kind, u.file, p => { u.p = p; const e = $(`#up${u.id} progress`); if (e) e.value = p; }); UP.splice(UP.indexOf(u), 1); D.media.push(m); done++; } catch (x) { u.error = x.message; }
+    if (view === "trip/" + u.trip) { const y = scrollY; draw(); scrollTo(0, y); }
+  }
+  upBusy = false; if (done) toast(`✓ Đã lưu ${done} file`);
+}
+let upN = 0; function addFiles(trip, kind, files) { for (const file of files) UP.push({ id: ++upN, trip, kind, file, p: 0 }); const y = scrollY; draw(); scrollTo(0, y); pump(); }
+$("#main").addEventListener("change", e => { const d = e.target.dataset; if (d.up) addFiles(+d.t, d.up, [...e.target.files]); });
+addEventListener("beforeunload", e => { if (UP.some(u => !u.error)) e.preventDefault(); });
+function viewer(id) {
+  const m = D.media.find(m => m.id === id); if (!m) return; const all = D.media.filter(x => x.trip_id === m.trip_id && x.kind === m.kind), i = all.indexOf(m), d = $("#view");
+  d.innerHTML = `<div class="in"><div><button class="btn" data-c>Đóng</button><span>${i + 1}/${all.length}</span><button class="btn" data-r>Xoá</button></div><figure>${VID.test(m.file) ? `<video ${src(m, true)} controls playsinline autoplay></video>` : DOC.test(m.file) ? `<div class="doc"><img ${src(m)} alt=""><b>${esc(m.name)}</b>${CLOUD ? CLOUD.docButtons(m) : `<a class="btn" href="/media/${m.id}" target="_blank" rel="noopener">${/pdf$/i.test(m.file) ? "Mở PDF" : "Tải file Word"}</a>`}</div>` : `<img ${src(m, true)} alt="${esc(m.name)}">`}</figure><div><button class="btn" data-n="-1" ${i ? "" : "disabled"}>‹ Trước</button><small>${dm((m.added || "").slice(0, 10))} ${(m.added || "").slice(11, 16)}</small><button class="btn" data-n="1" ${i < all.length - 1 ? "" : "disabled"}>Sau ›</button></div></div>`;
+  d.querySelector("[data-c]").onclick = () => d.close(); d.querySelector("[data-r]").onclick = () => { d.close(); remove("media", m.id, VID.test(m.file) ? "video" : DOC.test(m.file) ? "file" : "ảnh"); }; d.querySelectorAll("[data-n]").forEach(b => b.onclick = () => viewer(all[i + +b.dataset.n].id)); d.onclose = () => d.innerHTML = ""; if (!d.open) d.showModal();
+}
+// ---- hand over
+const step = (t, to) => ({ thue: handOver, xong: bill, docs: t => docForm(t), edit: t => tripForm(t), contract: () => $('#main [data-act="contract"]').click(), dep: takeDeposit, drop: declined })[to](t);
+// ---- direct trip before the deposit: documents → contract → deposit
+const missing = t => { const c = who(t.customer_id); return { docs: PERSON.filter(([k]) => k !== "contact" && k !== "lic_class" && !c[k]).map(x => x[1]), trip: [["start", "Ngày nhận"], ["end", "Ngày trả"], ["unit_price", "Đơn giá"], ["total", "Thành tiền"], ["deposit", "Tiền cọc"]].filter(([k]) => !t[k]).map(x => x[1]) }; };
+const next = (t, m) => t.contract_at ? ["dep", "Khách đồng ý, đã nhận cọc"] : m.docs.length ? ["docs", "Thêm giấy tờ khách"] : m.trip.length ? ["edit", "Điền ngày và giá thuê"] : ["contract", "Tạo hợp đồng"];
+const todo = (t, m) => { const row = (ok, l, s, b) => `<div class="todo"><i class="${ok ? "good" : "mut"}">${ok ? "✓" : "○"}</i><div><b>${l}</b><small>${s}</small></div>${b}</div>`, b = (k, l) => `<button class="btn" data-step="${k}">${l}</button>`;
+  return `<section class="sec"><h2>Trước khi nhận cọc</h2>${row(!m.docs.length, "Giấy tờ khách", m.docs.length ? "Còn thiếu: " + m.docs.join(", ") : "Đủ thông tin", b("docs", m.docs.length ? "Thêm" : "Xem"))}${row(!m.trip.length, "Ngày và giá thuê", m.trip.length ? "Còn thiếu: " + m.trip.join(", ") : `${dm(t.start)} → ${dm(t.end)}, cọc ${vnd(t.deposit)}`, b("edit", "Sửa"))}${row(t.contract_at, "Hợp đồng", t.contract_at ? "Tạo lúc " + esc(t.contract_at) : "Gửi khách xem trước khi cọc", b("contract", t.contract_at ? "Tạo lại" : "Tạo"))}${row(false, "Tiền cọc", "Chưa tính vào quỹ cho đến khi nhận", b("dep", "Đã nhận"))}<div class="links"><button class="btn d" data-step="drop">Khách không thuê</button></div></section>`; };
+function docForm(t, ps = [], p = {}, warn = []) {
+  const now = who(t.customer_id), old = D.customers.find(c => (p.id_no && c.id_no === p.id_no) || (p.lic_no && c.lic_no === p.lic_no)), c = old || now, moved = old && old.id !== t.customer_id;
+  const diff = PERSON.filter(([k]) => p[k] && c[k] && p[k] !== c[k]); if (diff.length) warn.push(`Ảnh khác với hồ sơ đang lưu (${old ? "giữ theo hồ sơ" : "đã điền theo ảnh"}): ` + diff.map(([k, l]) => `${l} trong ảnh ${p[k]}, hồ sơ ${c[k]}`).join("; "));
+  const f = form("Giấy tờ khách", `${warn.map(w => `<div class="warn">${esc(w)}</div>`).join("")}${ps.length ? `<div class="note">${moved ? `Đây là khách cũ: <b>${esc(old.name)}</b>. Chuyến này sẽ chuyển sang hồ sơ đó. ` : ""}Đã điền từ ảnh. Kiểm tra lại rồi bấm Lưu. Ảnh được lưu cùng chuyến.</div>` : `<div class="links" style="margin-bottom:12px"><label class="btn pick">Đọc từ ảnh CCCD, GPLX<input type="file" id="df" accept="image/*" multiple aria-label="Đọc từ ảnh CCCD, GPLX"></label></div>`}<div class="g">${PERSON.map(([k, l, a]) => text(k, l, old ? c[k] || p[k] : p[k] || c[k], a)).join("")}</div>`, "", async o => {
+    if (!o.name) { toast("Cần có họ tên"); return false; } const dup = o.id_no && D.customers.find(x => x.id !== c.id && x.id_no === o.id_no); if (dup) { toast("Số CCCD này đã có: " + dup.name); return false; }
+    await save("customers", { ...o, id: c.id }); if (moved) await save("trips", { id: t.id, customer_id: c.id });
+    for (const [i, x] of ps.entries()) { toast(`Đang lưu ảnh ${i + 1}/${ps.length}…`); await sendFile(t.id, "giayto", x.file); } });
+  const i = f.querySelector("#df"); if (i) i.onchange = () => i.files.length && readPhotos([...i.files], t);
+}
+const nextCode = () => Math.max(0, ...D.trips.map(x => n(x.code))) + 1;
+function takeDeposit(t) {
+  const ov = Calc.overlaps(t, D.trips), f = form("Nhận cọc", `${t.contract_at ? "" : '<div class="warn">Chưa tạo hợp đồng cho chuyến này trong Miotan.</div>'}${ov.map(x => `<div class="warn">Trùng lịch với ${esc(who(x.customer_id).name)} (${ST[x.status]}): ${dm(x.start)} → ${dm(x.end)}</div>`).join("")}<div class="g">${money("deposit", "Tiền cọc đã nhận", t.deposit)}${text("deposit_date", "Ngày nhận", today(), 'type="date" required')}${text("code", "Mã chuyến", t.code ?? nextCode(), 'inputmode="numeric" pattern="[0-9]*"')}</div><p class="mut" id="dp"></p>`, "", async o => {
+    if (!o.deposit) { toast("Cần nhập số tiền cọc"); return false; } if (t.total && o.deposit > t.total) { toast("Tiền cọc lớn hơn thành tiền"); return false; }
+    if (o.code && D.trips.some(x => x.id !== t.id && x.code === +o.code)) { toast(`Mã chuyến ${o.code} đã có`); return false; }
+    await save("trips", { ...o, ...(t.total ? { collect: t.total - o.deposit } : {}), id: t.id, status: "coc" }); });
+  f.querySelector("footer .btn.p").textContent = "Xác nhận đã nhận cọc"; const upd = () => { const d = n(read(f).deposit); $("#dp").textContent = t.total ? `Còn thu khi nhận xe: ${vnd(t.total - d + n(t.surcharge) - n(t.discount))}` : ""; }; f.addEventListener("input", upd); upd();
+}
+async function declined(t) { if (!confirm("Khách không thuê nữa? Chuyến sẽ chuyển sang Đã huỷ, không ảnh hưởng quỹ.")) return; try { await save("trips", { id: t.id, status: "huy", deposit: null, deposit_date: null, kept: 0, cancel_date: today() }); await load(); toast("✓ Đã chuyển sang Đã huỷ"); } catch (x) { toast("Lỗi: " + x.message); } }
+const noMedia = (t, k, l) => D.media.some(m => m.trip_id === t.id && m.kind === k) ? "" : `<div class="warn">Chưa có ảnh hoặc video ${l} chuyến.</div>`;
+function handOver(t) {
+  const f = form("Giao xe", `${noMedia(t, "truoc", "trước")}<div class="g">${money("odo_start", "ODO nhận", t.odo_start)}${money("surcharge", "Phụ thu giao sớm/trả muộn", t.surcharge)}${money("paid_start", "Tiền thuê thu lúc này", Calc.pickup(t))}</div><p class="mut" id="hp"></p>
+  <div id="later" hidden><div class="note"><b id="lt"></b><br>Phần này thu khi nào?</div><div class="ask"><label><input type="radio" name="later" value="end"> Thu khi trả xe</label><label><input type="radio" name="later" value="no"> Không thu, ghi là giảm giá</label></div></div>`, "", async o => {
+    const all = Calc.pickup({ ...t, ...o }), got = n(o.paid_start), later = (f.querySelector("[name=later]:checked") || {}).value; 
+    if (got > all) { toast(`Số thu lớn hơn tiền thuê ${vnd(all)}. Nếu có thu thêm, nhập vào Phụ thu.`); return false; }
+    if (got < all && !later) { toast("Chọn cách thu phần còn lại"); return false; }
+    await save("trips", { ...o, paid_start: got, ...(got < all && later === "no" ? { discount: n(t.discount) + all - got } : {}), id: t.id, status: "thue" }); });
+  f.querySelector("footer .btn.p").textContent = "Xác nhận giao xe"; let typed = false;
+  const upd = e => { if (e && e.target.name === "paid_start") typed = true; const o = read(f), all = Calc.pickup({ ...t, ...o }); if (!typed) { f.paid_start.value = dots(all); o.paid_start = all; }
+    $("#hp").textContent = `Tiền thuê phải thu: ${vnd(all)}`; const rest = all - n(o.paid_start); $("#later").hidden = rest <= 0; $("#lt").textContent = `Còn lại ${vnd(rest)}.`; };
+  f.addEventListener("input", upd); upd();
+}
+// ---- return: Tính phí (same QR, ETC reader and text as the iPhone calculator)
+const MERCHANT = "0010A00000072701240006970407011024012001670208QRIBFTTA";   // Techcombank 2401200167
+const sp = v => String(v).replace(/\B(?=(\d{3})+(?!\d))/g, " ");
+async function copyText(text) {
+  try { await navigator.clipboard.writeText(text); } catch { const a = document.createElement("textarea"); a.value = text; a.style.cssText = "position:fixed;opacity:0"; $("#dlg").append(a); a.select(); a.setSelectionRange(0, text.length); document.execCommand("copy"); a.remove(); }
+}
+function bill(t) {
+  const done = t.status === "xong", paid = Calc.paidStart(t); let etc = { trips: [], missing: [] }; try { etc = Object.assign(etc, JSON.parse(t.etc_list)); } catch {}
+  let over = t.over_fee ? "yes" : done && Calc.overKm(t) ? "no" : "", typedC = t.charge != null, typedO = !!t.over_fee, text = "", total = 0, payload = "";
+  const f = form(done ? "Tính phí" : "Nhận lại xe, tính phí", `${noMedia(t, "sau", "sau")}
+  <h2>Số km</h2><div class="g">${money("odo_start", "ODO nhận", t.odo_start)}${money("odo_end", "ODO trả", t.odo_end)}${money("charge", "Phí sạc (600đ/km)", t.charge)}</div><p class="mut" id="sk"></p>
+  <div id="ov" hidden><div class="note" id="ot"></div><div class="ask"><label><input type="radio" name="ov" value="yes" ${over === "yes" ? "checked" : ""}> Có thu</label><label><input type="radio" name="ov" value="no" ${over === "no" ? "checked" : ""}> Không thu</label></div><div class="g" id="of">${money("over_fee", "Phí vượt giới hạn", t.over_fee)}</div></div>
+  <h2>Tiền thuê</h2><div class="kv"><span>Đã thu khi giao xe</span><b>${vnd(paid)}</b></div><div class="kv"><span>Tiền thuê còn lại</span><b id="rl"></b></div><div class="g">${money("surcharge", "Phụ thu giao sớm/trả muộn", t.surcharge)}${t.source === "mioto" ? money("wallet", "Ví Mioto (Mioto trả bạn)", t.wallet) : ""}</div>
+  <h2>ETC và vệ sinh</h2><div class="g">${money("etc_fee", "ETC", t.etc_fee)}${money("clean_fee", "Phí vệ sinh", t.clean_fee)}</div><div class="links"><label class="btn pick"><span id="eb">Đọc ảnh ETC</span><input type="file" id="ef" accept="image/*" multiple aria-label="Đọc ảnh ETC"></label></div><p class="mut" id="en"></p><div id="el"></div>
+  <h2>Khách cần thanh toán</h2><div class="stat"><b id="bt" style="font-size:26px"></b></div><pre class="pre" id="tx" style="margin:10px 0;font-family:inherit"></pre><div class="links"><button type="button" class="btn" id="cp">Copy</button><button type="button" class="btn" id="sh">Chia sẻ</button><button type="button" class="btn" id="sq">Hiện mã QR</button></div>`,
+  done ? "" : '<button type="button" class="btn" id="keep">Lưu tạm</button>', o => store(o, true));
+  f.querySelector("footer .btn.p").textContent = done ? "Lưu" : "Kết thúc chuyến"; const canShare = !!navigator.share; f.querySelector("#sh").hidden = !canShare;
+  const store = async (o, end) => {
+    const x = { ...t, ...o };
+    if (o.odo_start && o.odo_end && o.odo_end < o.odo_start) { toast("ODO trả nhỏ hơn ODO nhận"); return false; }
+    if (end && Calc.overKm(x) && !over) { toast("Chọn có thu phí vượt giới hạn hay không"); $("#ov").scrollIntoView({ block: "center" }); return false; }
+    if (!Calc.overKm(x) || over !== "yes") o.over_fee = null;
+    if (Calc.left({ ...x, paid_start: paid }) < 0) { toast("Phụ thu thấp hơn số đã thu khi giao xe"); return false; }
+    await save("trips", { ...o, paid_start: paid, etc_list: etc.trips.length || etc.missing.length ? JSON.stringify(etc) : null, id: t.id, ...(end ? { status: "xong" } : {}) });
+  };
+  const upd = e => {
+    const nm = e && e.target.name; if (nm === "charge") typedC = !!f.charge.value; if (nm === "over_fee") typedO = !!f.over_fee.value;
+    if (nm === "ov") { over = e.target.value; if (over === "yes" && !f.over_fee.value) typedO = false; }
+    if (etc.trips.length) f.etc_fee.value = dots(etc.trips.reduce((s, x) => s + x.amount, 0)); f.etc_fee.readOnly = etc.trips.length > 0;
+    let o = { ...t, ...read(f), paid_start: paid }; const c = Calc.chargeFor(o); if (!typedC) f.charge.value = c == null ? "" : dots(c);
+    const back = o.odo_start && o.odo_end && o.odo_end < o.odo_start, km = o.odo_start && o.odo_end && !back ? o.odo_end - o.odo_start : null, ok = back ? 0 : Calc.overKm(o);
+    $("#sk").textContent = back ? "⚠︎ ODO trả nhỏ hơn ODO nhận" : km == null ? "" : `Đã đi ${dots(km)} km${t.days ? `, giới hạn ${dots(t.days * Calc.KM_DAY)} km` : ". Chưa có số ngày thuê nên không tính được giới hạn km"}`;
+    $("#ov").hidden = !ok; $("#ot").innerHTML = `Vượt giới hạn <b>${dots(ok)} km</b> × ${vnd(Calc.OVER)} = <b>${vnd(ok * Calc.OVER)}</b>. Bạn có muốn thu không?`; $("#of").hidden = over !== "yes"; if (over === "yes" && !typedO) f.over_fee.value = ok ? dots(ok * Calc.OVER) : "";
+    o = { ...t, ...read(f), paid_start: paid }; const of = ok && over === "yes" ? n(o.over_fee) : 0, left = Calc.left(o);
+    $("#rl").textContent = vnd(left); total = back ? null : left + n(o.etc_fee) + n(o.charge) + n(o.clean_fee) + of; $("#bt").textContent = total == null ? "–" : vnd(total);
+    text = [`Tiền thuê còn lại: ${vnd(left)}`, `ETC: ${vnd(o.etc_fee)}`, ...etc.trips.map(x => `   - ${x.station || "(không rõ trạm)"} (${ETC.when(x.at)}): ${vnd(x.amount)}`), `Tổng km phát sinh: ${km == null ? "…" : sp(km)} km`, `   - ODO nhận: ${o.odo_start ? sp(o.odo_start) : "…"} km`, `   - ODO trả: ${o.odo_end ? sp(o.odo_end) : "…"} km`, `Phí sạc: ${vnd(o.charge)}`, ...(of ? [`Phí vượt giới hạn (${sp(ok)} km): ${vnd(of)}`] : []), `Phí vệ sinh: ${vnd(o.clean_fee)}`, "", `Số tiền cần thanh toán: ${total == null ? "…" : vnd(total)}`].join("\n");
+    $("#tx").textContent = text; payload = QR.vietQR(MERCHANT, total || null);
+    $("#el").innerHTML = etc.trips.length || etc.missing.length ? `<div class="list">${etc.trips.map((x, i) => `<div class="row"><span></span><span>${esc(x.station || "(không rõ trạm)")}<small class="${x.at && !x.differs ? "" : "bad"}">${x.at ? ETC.when(x.at) : "Không thấy giờ, kiểm tra có trùng không"}${x.differs ? " · hai ảnh ra số tiền khác nhau" : ""}</small></span><span class="m">${vnd(x.amount)} <button type="button" class="btn" data-ex="${i}" aria-label="Bỏ lượt này">✕</button></span></div>`).join("")}${etc.missing.map(a => `<div class="row"><span></span><span>Lượt lúc ${ETC.when(a)}<small class="bad">Không thấy số tiền, chưa cộng</small></span><span></span></div>`).join("")}</div>` : "";
+    f.querySelectorAll("[data-ex]").forEach(b => b.onclick = () => { etc.trips.splice(+b.dataset.ex, 1); if (!etc.trips.length) f.etc_fee.value = ""; upd(); });
+  };
+  f.addEventListener("input", e => { if (e.target.id !== "ef") upd(e); }); upd();
+  f.querySelector("#ef").onchange = async e => {
+    const files = [...e.target.files]; e.target.value = ""; if (!files.length) return; const found = [], stamp = Date.now(); let pics = 0, bad = 0;
+    const read = CLOUD ? await CLOUD.texts(files) : null; if (CLOUD && !read) return;
+    for (const [i, file] of files.entries()) { $("#eb").textContent = `Đang đọc ${i + 1}/${files.length}…`; try { const x = read ? read[i] : (await api("/api/ocr", { data: await b64(file) })).text; if (ETC.isEtc(x)) { pics++; found.push(...ETC.parse(x, stamp + "-" + i)); } else bad++; } catch { bad++; } }
+    if (!f.isConnected) return; $("#eb").textContent = "Đọc ảnh ETC"; const had = etc.trips.length; if (pics) etc = ETC.merge([...etc.trips, ...etc.missing.map(at => ({ at, amount: null })), ...found]);
+    const dup = had + found.filter(x => x.amount != null).length - etc.trips.length; $("#en").textContent = `${pics ? `Đã đọc ${pics} ảnh: ${etc.trips.length} lượt${dup > 0 ? `, bỏ ${dup} lượt trùng` : ""}.` : ""}${bad ? ` ${bad} ảnh không phải ảnh “Xe qua trạm” hoặc không đọc được.` : ""}`; upd();
+  };
+  f.querySelector("#cp").onclick = async () => { await copyText(text); toast("✓ Đã copy"); };
+  f.querySelector("#sh").onclick = async () => { const c = document.createElement("canvas"); QR.drawQR(c, payload, 10); const file = new File([await new Promise(r => c.toBlob(r, "image/png"))], "QR chuyen khoan.png", { type: "image/png" }); try { await navigator.share(navigator.canShare && navigator.canShare({ files: [file] }) ? { text, files: [file] } : { text }); } catch (x) { if (x.name !== "AbortError") toast("Không chia sẻ được, hãy dùng Copy"); } };
+  f.querySelector("#sq").onclick = () => { const d = $("#view"); d.innerHTML = `<div class="qr"><div>Quét mã để chuyển tiền đến</div><b>PHAM DUC TAN</b><div>Techcombank · 2401 2001 67</div><canvas></canvas><b class="amt">${total ? vnd(total) : ""}</b><button class="btn">Đóng</button></div>`; QR.drawQR(d.querySelector("canvas"), payload, 10); d.querySelector("button").onclick = () => d.close(); d.onclose = () => d.innerHTML = ""; d.showModal(); };
+  const k = f.querySelector("#keep"); if (k) k.onclick = async () => { try { if (await store(read(f), false) !== false) { $("#dlg").close(); await load(); toast("✓ Đã lưu tạm, chuyến vẫn đang thuê"); } } catch (x) { toast("Lỗi: " + x.message); } };
+}
+
+// ---- new trip: by hand or from photos
+const MAXP = 10, KIND = { id: "CCCD", license: "GPLX", booking: "Đơn thuê", other: "Khác" };
+function newTrip() {
+  const f = form("Chuyến mới", `<div class="ask src2"><label><input type="radio" name="src" value="mioto" checked> Khách đặt qua Mioto</label><label><input type="radio" name="src" value="truc tiep"> Khách liên hệ trực tiếp</label></div><div class="two"><label tabindex="0"><b>📷 Từ ảnh</b><span>CCCD, GPLX và ảnh chụp đơn Mioto, tối đa ${MAXP} ảnh. Chọn, kéo thả hoặc dán ảnh vào đây.</span><input type="file" accept="image/*" multiple></label><button type="button" data-hand><b>✍️ Nhập tay</b><span>Mở mẫu trống để tự điền.</span></button></div>`, "", () => false);
+  let picked = false; const src = () => f.querySelector("[name=src]:checked").value; f.querySelectorAll("[name=src]").forEach(r => r.onchange = () => picked = true);
+  f.querySelector("footer").remove(); const two = f.querySelector(".two"), inp = f.querySelector("input[type=file]"), go = l => { const a = [...l].filter(x => x.type.startsWith("image/") || /\.hei[cf]$/i.test(x.name)); a.length ? readPhotos(a, null, picked ? src() : "") : toast("Không có ảnh nào trong đó"); };
+  f.querySelector("[data-hand]").onclick = () => tripForm({ source: src() }); inp.onchange = () => go(inp.files); two.querySelector("label").onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); inp.click(); } };
+  f.ondragover = e => { e.preventDefault(); two.classList.add("over"); }; f.ondragleave = () => two.classList.remove("over"); f.ondrop = e => { e.preventDefault(); two.classList.remove("over"); go(e.dataTransfer.files); };
+  newTrip.paste = e => { if (f.isConnected && $("#dlg").open && e.clipboardData.files.length) { e.preventDefault(); go(e.clipboardData.files); } };
+}
+document.addEventListener("paste", e => newTrip.paste && newTrip.paste(e));
+["dragover", "drop"].forEach(k => addEventListener(k, e => e.preventDefault()));   // a photo dropped beside the box must not replace the page
+async function readPhotos(files, into, src) {
+  const extra = files.length - MAXP, ps = files.slice(0, MAXP).map(file => ({ file, state: "busy", text: "", type: "" }));
+  const f = form("Đang đọc ảnh…", '<div id="pl"></div>', "", () => false); f.querySelector("footer").remove();
+  const show = () => { if (f.isConnected) f.querySelector("#pl").innerHTML = list(ps.map(p => `<div class="row"><span class="c">${p.state === "busy" ? "…" : p.state === "done" ? "✓" : "✕"}</span><span>${esc(p.file.name)}<small>${p.state === "busy" ? "Đang đọc" : p.state === "done" ? KIND[p.type] : esc(p.error)}</small></span><span></span></div>`), ""); };
+  show(); const wait = [...ps];
+  if (CLOUD) { const x = await CLOUD.texts(ps.map(p => p.file)); if (!x) { $("#dlg").close(); return; } ps.forEach((p, i) => { p.text = x[i] || ""; p.type = Rules.classify(p.text); p.state = "done"; }); wait.length = 0; }
+  await Promise.all([0, 1, 2].map(async () => { for (let p; p = wait.shift();) { try { p.text = (await api("/api/ocr", { data: await b64(p.file) })).text; p.type = Rules.classify(p.text); p.state = "done"; } catch (x) { p.state = "error"; p.error = x.message; } show(); } }));
+  if (!f.isConnected || !$("#dlg").open) return;           // closed while reading
+  if (!CLOUD && !ps.some(p => p.text)) { toast("Không đọc được chữ trong ảnh nào. Thử ảnh rõ hơn hoặc nhập tay."); return into ? docForm(into) : newTrip(); }
+  fromPhotos(ps, extra, into, src);
+}
+const title = s => (s || "").normalize("NFC").toLowerCase().replace(/(^|\s)\S/g, c => c.toUpperCase());
+function fromPhotos(ps, extra, into, src) {
+  const r = Rules.extract(ps), num = v => v ? +String(v).replace(/\D/g, "") : null, warn = [];
+  const when = v => { const m = (v || "").match(/^(\d\d:\d\d) (\d\d)\/(\d\d)\/(\d{4})$/); return m ? [`${m[4]}-${m[3]}-${m[2]}`, m[1]] : ["", ""]; }, [start, start_time] = when(r.start), [end, end_time] = when(r.end);
+  const p = { name: title(r.name), phone: (r.phone || "").replace(/\D/g, ""), id_no: r.idNo, id_date: r.idDate, dob: r.dob, lic_no: r.licNo, lic_date: r.licDate, lic_class: r.licClass, address: r.residence, contact: r.contact };
+  const booking = ps.some(x => x.type === "booking"), t = { profile: p, source: src || (booking || r.ownerWallet ? "mioto" : "truc tiep"), start, start_time, end, end_time, days: num(r.days), unit_price: num(r.unitPrice), total: num(r.total), deposit: num(r.deposit), collect: num(r.onPickup), wallet: num(r.ownerWallet) };
+  const c = D.customers.find(c => (p.id_no && c.id_no === p.id_no) || (p.lic_no && c.lic_no === p.lic_no)), x = { photos: ps, warn };
+  if (extra > 0) warn.push(`Chỉ đọc ${MAXP} ảnh đầu, bỏ qua ${extra} ảnh.`);
+  const bad = ps.filter(x => x.state === "error"); if (bad.length) warn.push("Không đọc được: " + bad.map(x => x.file.name).join(", "));
+  const names = [...new Set(ps.filter(x => x.type === "id" || x.type === "license").map(y => (Rules.extract([y]).name || "").normalize("NFC").toUpperCase().trim()).filter(Boolean))]; if (names.length > 1) warn.push("Tên khác nhau giữa các ảnh: " + names.join(" / "));
+  if (r.licSkipped) warn.push("GPLX trong ảnh không có hạng B, B1 hoặc B2.");
+  if (into) return docForm(into, ps, p, warn);
+  const have = c || {}, miss = [...PERSON.filter(([k]) => k !== "contact" && k !== "lic_class" && !p[k] && !have[k]).map(y => y[1]), ...(booking ? [["start", "Ngày nhận"], ["end", "Ngày trả"], ["unit_price", "Đơn giá"], ["total", "Thành tiền"], ["deposit", "Giữ chỗ"], ["collect", "Thu khách khi nhận xe"], ["wallet", "Ví Mioto"]].filter(([k]) => t[k] == null || t[k] === "").map(y => y[1]) : [])];
+  if (miss.length) warn.push("Không thấy trong ảnh: " + miss.join(", "));
+  let info = "Đã điền từ ảnh. Kiểm tra lại, nhất là các con số, rồi bấm Lưu. Ảnh được lưu cùng chuyến.";
+  if (c) {
+    t.customer_id = c.id; const add = PERSON.filter(([k]) => p[k] && !c[k]), diff = PERSON.filter(([k]) => /^(phone|id_no|id_date|dob|lic_no|lic_date)$/.test(k) && p[k] && c[k] && p[k] !== c[k]);
+    if (add.length) { x.fill = { id: c.id }; add.forEach(([k]) => x.fill[k] = p[k]); }
+    info = `Khách cũ: ${c.name}.${add.length ? ` Sẽ bổ sung vào hồ sơ khách: ${add.map(y => y[1]).join(", ")}.` : ""} ` + info;
+    if (diff.length) warn.push("Ảnh khác với hồ sơ khách (giữ nguyên hồ sơ): " + diff.map(([k, l]) => `${l} ${p[k]}, trong sổ ${c[k]}`).join("; "));
+    const old = start && D.trips.find(y => y.customer_id === c.id && y.start === start);
+    if (old) { x.info = "Chuyến này đã có trong sổ nên không tạo chuyến mới. Bấm Lưu để lưu ảnh vào chuyến này."; const blank = Object.keys(t).filter(k => k !== "profile" && t[k] && (old[k] == null || old[k] === "")); if (blank.length) x.info += " Các ô còn trống đã được điền từ ảnh."; const L = { start_time: "Giờ nhận", end: "Ngày trả", end_time: "Giờ trả", total: "Thành tiền", deposit: "Giữ chỗ", collect: "Thu khi nhận xe", wallet: "Ví Mioto" }, show = (k, v) => /^\d{4}-/.test(v) ? dm(v) : k.endsWith("time") ? v : vnd(v);
+      const off = Object.keys(L).filter(k => t[k] && old[k] != null && old[k] !== "" && t[k] !== old[k]); if (off.length) warn.push("Ảnh khác với chuyến đã lưu (chưa đổi gì): " + off.map(k => `${L[k]} ${show(k, t[k])}, trong sổ ${show(k, old[k])}`).join("; "));
+      return tripForm({ ...old, ...Object.fromEntries(blank.map(k => [k, t[k]])) }, x); }
+    const soon = D.trips.filter(y => y.customer_id === c.id && (y.status === "coc" || y.status === "moi")); if (soon.length) warn.push(`${c.name} đang có chuyến chưa đi: ${soon.map(y => `${y.code ?? "–"} (${dm(y.start)})`).join(", ")}. Nếu là chuyến đó, đừng lưu thêm chuyến mới.`);
+  } else { const same = p.name && D.customers.find(c => Calc.plain(c.name) === Calc.plain(p.name)); if (same) warn.push(`Đã có khách tên ${same.name}, nhưng số giấy tờ không khớp. Nếu là cùng một người, chọn khách đó ở ô Khách.`); }
+  x.info = info; tripForm(t, x);
+}
+const DO = { newtrip: newTrip, spend: () => ledForm({}, -1), earn: () => ledForm({}, 1), newperson: () => personForm({}), audit, filter: () => { F.open = !F.open; if (!F.open) Object.assign(F, { q: "", st: "", mo: "", a: "", b: "" }); draw(); }, back: () => go("trips"), clear: () => { Object.assign(F, { q: "", st: "", mo: "", a: "", b: "" }); draw(); } };
+document.addEventListener("click", e => {
+  const b = e.target.closest("button"); if (!b) return; const d = b.dataset;
+  if (d.v) go(d.v); else if (d.tab) { F.tab = d.tab; draw(); } else if (d.media) viewer(+d.media); else if (d.edit) tripForm(D.trips.find(t => t.id === +d.edit)); else if (d.step) step(D.trips.find(t => t.id === +view.split("/")[1]), d.step);
+  else if (d.retry || d.drop) { const i = UP.findIndex(u => u.id === +(d.retry || d.drop)); if (i < 0) return; if (d.retry) { UP[i].error = ""; UP[i].p = 0; pump(); } else UP.splice(i, 1); draw(); } else if (d.do) DO[d.do](); else if (d.trip) { $("#dlg").close(); const t = D.trips.find(t => t.id === +d.trip); if (t) F.tab = LIVE(t) ? "now" : "old"; go("trip/" + d.trip); } else if (d.person) personForm(who(+d.person)); else if (d.led) ledForm(D.ledger.find(l => l.id === +d.led));
+  else if (d.monthly) ledForm({ category: d.monthly, amount: -MONTHLY.find(m => m[0] === d.monthly)[1], months: today().slice(0, 7) }, -1);
+});
+document.addEventListener("click", e => { const b = e.target.closest("#dlg .row"); if (b) e.preventDefault(); }, true);
+$("#main").addEventListener("input", e => { const k = e.target.dataset.f; if (!k) return; F[k] = e.target.value; const p = e.target.selectionStart, isText = e.target.type === "search"; draw(); const x = $(`[data-f="${k}"]`); if (x) { x.focus(); if (isText) x.setSelectionRange(p, p); } });
+addEventListener("hashchange", () => { const v = location.hash.slice(1) || "home"; if (v !== view) { view = v; draw(); scrollTo(0, 0); } });
+(CLOUD ? CLOUD.start() : load()).catch(x => $("#main").innerHTML = `<div class="warn">Không đọc được dữ liệu: ${esc(x.message)}</div>`);
 </script></body></html>

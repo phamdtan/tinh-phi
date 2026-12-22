@@ -1,0 +1,222 @@
+// Miotan on OneDrive: does in the browser what server.py, db.py, media.py and papers.py do on the Mac.
+// All records are in one file (miotan.json) in the app's own OneDrive folder; photos, videos and contracts are under "Ho so/<trip>/".
+var Cloud = (function () {
+  const FILE = "miotan.json", TEMPLATE = "Mau hop dong.docx", HOME = "Ho so", TRASH = "Da xoa", SHORTCUT = "Đọc chữ Miotan", MESSAGE_TO = "+84786268531";
+  const SUB = { truoc: "Truoc", sau: "Sau", giayto: "Giay to", hopdong: "Hop dong" }, IMG = /\.(jpe?g|png|hei[cf]|webp|gif)$/i, MOV = /\.(mp4|mov|m4v)$/i, DOCS = /\.(pdf|docx?)$/i, HEIC = /\.hei[cf]$/i;
+  const COLS = {
+    customers: "name phone id_no id_date dob address contact lic_no lic_date lic_class note",
+    trips: "code customer_id status source start start_time end end_time days total deposit deposit_date collect wallet surcharge discount odo_start odo_end charge kept cancel_date delivery folder note unit_price cal_at msg_at paid_start etc_fee etc_list clean_fee over_fee media_dir contract_at",
+    ledger: "date category amount months trip_id note", media: "trip_id kind name file size added item" };
+  for (const t in COLS) COLS[t] = COLS[t].split(" ");
+  const INTS = new Set("customer_id code days total deposit collect wallet surcharge discount odo_start odo_end charge kept amount trip_id unit_price size paid_start etc_fee clean_fee over_fee".split(" "));
+  let data = null, tag = "", etag = "", chain = Promise.resolve(), read = "";
+  const p2 = v => String(v).padStart(2, "0"), stamp = (d = new Date()) => `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}T${p2(d.getHours())}:${p2(d.getMinutes())}:${p2(d.getSeconds())}`;
+  const hm = () => { const s = stamp(); return `${s.slice(11, 16)} ${s.slice(8, 10)}/${s.slice(5, 7)}`; };
+  const row = (d, t, id) => d[t].find(r => r.id === +id);
+  const live = () => Object.fromEntries(Object.keys(COLS).map(t => [t, data[t].filter(r => !r.deleted).map(r => ({ ...r }))]));
+
+  // ---- the data file
+  async function pull() {
+    const it = await OneDrive.info(FILE), r = await fetch(it["@microsoft.graph.downloadUrl"], { cache: "no-store" }); if (!r.ok) throw Error("Không đọc được dữ liệu");
+    const d = await r.json(); for (const t in COLS) if (!Array.isArray(d[t])) throw Error("File dữ liệu không đúng định dạng");
+    data = d; tag = it.cTag; etag = it.eTag; read = hm().slice(0, 5); if (d.settings) { CATS = d.settings.cats; MONTHLY = d.settings.monthly; HELPER = d.settings.helper; }
+  }
+  // Apply one change to the newest copy. If another device saved in between, take its copy and apply the change again.
+  const change = fn => chain = chain.catch(() => {}).then(async () => {
+    const op = crypto.randomUUID(); let out, err;
+    for (let i = 0; i < 4; i++) {
+      try {
+        if (i) { await new Promise(r => setTimeout(r, 400 * i)); await pull(); if ((data.ops || []).includes(op)) return out; }     // it had been saved; only the answer was lost
+        const next = structuredClone(data); out = fn(next); next.ops = [...(next.ops || []), op].slice(-20); next.saved = stamp();
+        const day = stamp().slice(0, 10); if (data.backup !== day) { await OneDrive.write(`Backup/miotan-${day}.json`, data); next.backup = day; prune(); }
+        const it = await OneDrive.write(FILE, next, etag); data = next; tag = it.cTag; etag = it.eTag; read = hm().slice(0, 5); return out;
+      } catch (e) { err = e; if (e instanceof OneDrive.SignIn || (e.status && e.status !== 412 && e.status !== 409 && e.status !== 429 && e.status < 500)) throw e; }
+    }
+    throw err && !err.status ? Error("Mất kết nối, chưa lưu được. Hãy thử lại") : err;
+  });
+  const prune = async () => { try { const a = (await OneDrive.list("Backup")).filter(f => /^miotan-\d{4}-\d\d-\d\d\.json$/.test(f.name)).sort((a, b) => a.name < b.name ? 1 : -1); for (const f of a.slice(30)) await OneDrive.remove(f.id); } catch {} };
+  function put(d, table, r) {
+    let x = r.id && row(d, table, r.id); if (r.id && !x) throw Object.assign(Error("Không tìm thấy dòng cần sửa"), { status: 400 });
+    if (!x) { x = { id: Math.max(0, ...d[table].map(y => y.id)) + 1, ...Object.fromEntries(COLS[table].map(k => [k, null])), deleted: 0 }; d[table].push(x); }
+    for (const k of COLS[table]) if (k in r) { const v = r[k]; x[k] = v === "" || v == null ? null : INTS.has(k) ? Math.trunc(Number(v)) : String(v); if (Number.isNaN(x[k])) throw Object.assign(Error(`Số không hợp lệ: ${v}`), { status: 400 }); }
+    x.updated = stamp(); return { ...x };
+  }
+
+  // ---- folders: "(28) 25-12-2026 Nguyễn Văn A", renamed when the trip's code, date or customer changes
+  function folderName(d, t) {
+    const p = row(d, "customers", t.customer_id) || {}, w = (t.code ? `(${p2(t.code)}) ` : "") + (t.start ? t.start.split("-").reverse().join("-") : "Chua ro ngay") + " " + (p.name || "Khach");
+    const s = w.normalize("NFC").replace(/[\\/:*?"<>|#%\x00-\x1f]/g, " ").replace(/\s+/g, " ").replace(/^[ .]+|[ .]+$/g, "");
+    return d.trips.some(x => x.id !== t.id && x.media_dir === s) ? `${s} (${t.id})` : s;
+  }
+  async function save(table, r) {
+    let moves; const out = await change(d => { const x = put(d, table, r); moves = [];
+      for (const t of table === "trips" ? [row(d, "trips", x.id)] : table === "customers" ? d.trips.filter(t => t.customer_id === x.id) : []) if (t.media_dir) { const w = folderName(d, t); if (w !== t.media_dir) { moves.push([t.media_dir, w]); t.media_dir = w; } }
+      return x; });
+    for (const [a, b] of moves) try { await OneDrive.patch((await OneDrive.info(`${HOME}/${a}`)).id, { name: b }); } catch (e) { console.warn("folder", e.message); }   // files are opened by id, so a missed rename loses nothing
+    return out;
+  }
+  async function remove(table, id, undo) {
+    const m = table === "media" && row(data, "media", id);
+    if (m && m.item) {
+      const t = row(data, "trips", m.trip_id), to = undo ? await OneDrive.info(`${HOME}/${t.media_dir}/${SUB[m.kind]}`) : await OneDrive.folder(TRASH);
+      try { await OneDrive.patch(m.item, { parentReference: { id: to.id }, name: undo ? m.file : `${m.id}_${m.file}` }); } catch (e) { if (e.status !== 404) throw e; }
+    }
+    await change(d => { const x = row(d, table, id); x.deleted = undo ? 0 : 1; x.updated = stamp(); }); return { ok: true };
+  }
+  async function send(trip, kind, file, onp) {
+    const name = file.name.replace(/[\x00-\x1f/\\]/g, "_").slice(-120), e = (name.match(/\.[^.]+$/) || [""])[0].toLowerCase(), t = row(data, "trips", trip); let lock;
+    if (!t || t.deleted) throw Error("Không tìm thấy chuyến"); if (!file.size) throw Error("File trống");
+    if (!(kind === "hopdong" ? IMG.test(e) || DOCS.test(e) : IMG.test(e) || MOV.test(e))) throw Error(kind === "hopdong" ? "Chỉ nhận PDF, Word hoặc ảnh" : "Chỉ nhận ảnh hoặc video");
+    try { lock = await navigator.wakeLock.request("screen"); } catch {}                        // keep the screen on, or iPhone stops the upload
+    try {
+      const dir = t.media_dir || folderName(data, t), s = stamp(), base = `${SUB[kind].replace(" ", "-")}_${s.slice(8, 10)}-${s.slice(5, 7)}-${s.slice(0, 4)}_${s.slice(11, 13)}${s.slice(14, 16)}_`; let k = 1;
+      const used = new Set(data.media.filter(m => m.trip_id === t.id && m.kind === kind).map(m => m.file.replace(/\.[^.]+$/, ""))); while (used.has(base + p2(k))) k++;
+      const it = await OneDrive.upload(`${HOME}/${dir}/${SUB[kind]}/${base}${p2(k)}${e}`, file, onp); if (it.size != null && it.size !== file.size) throw Error("File trên OneDrive không đủ dung lượng, hãy thử lại");
+      const m = await change(d => { const x = row(d, "trips", trip); if (!x.media_dir) x.media_dir = dir; return put(d, "media", { trip_id: trip, kind, name, file: it.name, size: file.size, added: s, item: it.id }); });
+      blobs.set(m.id, file); if (IMG.test(e) && !HEIC.test(e)) urls.set(m.id + "s", { u: URL.createObjectURL(file), t: Infinity }); return m;
+    } finally { if (lock) lock.release().catch(() => {}); }
+  }
+
+  // ---- showing files: OneDrive gives short-lived addresses, fetched when a picture appears on the page
+  const urls = new Map(), blobs = new Map(), BLANK = "data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==";
+  const known = k => { const x = urls.get(k); return x && Date.now() - x.t < 30 * 60000 || x && x.t === Infinity ? x.u : ""; };
+  const src = (m, big) => { const u = known(m.id + (big ? "l" : "s")); return u ? `src="${esc(u)}"` : `data-od="${m.id}"${big ? " data-big" : ""}${big && MOV.test(m.file) ? "" : ` src="${BLANK}"`}`; };
+  async function address(id, big) {
+    const k = id + (big ? "l" : "s"), m = row(data, "media", id); if (known(k)) return known(k); if (!m || !m.item) return ""; let u;
+    if (big && !HEIC.test(m.file)) u = (await OneDrive.item(m.item))["@microsoft.graph.downloadUrl"];
+    else { const size = big ? "c2000x2000" : "c480x480"; const x = (await OneDrive.item(m.item, "/thumbnails?select=" + size)).value[0]; u = x && x[size] && x[size].url; }
+    if (u) urls.set(k, { u, t: Date.now() }); return u || "";
+  }
+  const queue = []; let busy = 0;
+  function work() { while (busy < 6 && queue.length) { const el = queue.shift(); busy++; fill(el).finally(() => { busy--; work(); }); } }
+  async function fill(el, n = 0) {
+    if (!el.isConnected) return; let u = ""; try { u = await address(+el.dataset.od, "big" in el.dataset); } catch {}
+    if (u) el.src = u; else if (n < 3) setTimeout(() => fill(el, n + 1), 4000);                  // a new file's preview takes OneDrive a moment
+  }
+  new MutationObserver(l => { for (const r of l) for (const x of r.addedNodes) if (x.querySelectorAll) queue.push(...(x.matches("[data-od]") ? [x] : []), ...x.querySelectorAll("[data-od]")); work(); }).observe(document.documentElement, { childList: true, subtree: true });
+  // Documents are downloaded first, because iPhone only opens the share sheet straight after a tap.
+  const docButtons = m => { setTimeout(() => ready(m)); return `<div class="links"><button class="btn p" data-doc="share" disabled>Đang tải…</button><a class="btn" data-doc="open" target="_blank" hidden>${/pdf$/i.test(m.file) ? "Mở PDF" : "Tải về"}</a></div>`; };
+  async function ready(m) {
+    const b = $('#view [data-doc="share"]'), a = $('#view [data-doc="open"]'); if (!b) return;
+    try {
+      let f = blobs.get(m.id); if (!f) { const r = await fetch(await address(m.id, true)); if (!r.ok) throw Error(); f = await r.blob(); blobs.set(m.id, f); }
+      const file = new File([f], m.name, { type: /pdf$/i.test(m.file) ? "application/pdf" : "application/vnd.openxmlformats-officedocument.wordprocessingml.document" }), can = navigator.canShare && navigator.canShare({ files: [file] });
+      if (!b.isConnected) return; b.disabled = false; b.textContent = "Chia sẻ, lưu"; b.hidden = !can; b.onclick = () => navigator.share({ files: [file] }).catch(e => e.name === "AbortError" || toast("Không chia sẻ được"));
+      a.href = URL.createObjectURL(file); if (!/pdf$/i.test(m.file)) a.download = m.name; a.hidden = false;
+    } catch { b.textContent = "Không tải được"; }
+  }
+
+  // ---- contract, calendar, message: same row and wording as the Mac app
+  function paper(id) {
+    const t = row(data, "trips", id), p = row(data, "customers", t.customer_id); if (!p) throw Error("Chuyến chưa có khách");
+    const iso = s => (s || "--").split("-").reverse(), vn = s => /^\d{1,2}\/\d{1,2}\/\d{4}$/.test(s || "") ? s.split("/").map(p2) : ["", "", ""], h = s => (s || ":").split(":").slice(0, 2), m = v => v == null ? "" : dots(v).replace("−", "-");
+    const left = t.collect == null ? null : t.collect + (t.surcharge || 0) - (t.discount || 0);
+    const r = [...iso(t.start), (p.name || "").toUpperCase(), p.id_no, ...vn(p.id_date), p.lic_no, ...vn(p.lic_date), p.address, p.contact, p.phone, ...h(t.start_time), ...h(t.end_time), ...iso(t.end), m(t.unit_price), m(t.total), m(t.deposit), m(t.collect), m(t.surcharge), m(left), t.days ? p2(t.days) : "", t.days ? String(350 * t.days) : "", t.delivery].map(v => String(v ?? ""));
+    return { r, g: Object.fromEntries(Files.HEADERS.map((k, i) => [k, r[i]])), wallet: m(t.wallet) };
+  }
+  const NEED = { "Họ tên": "Họ tên", "CCCD": "Số CCCD", "CCCD Date": "Ngày cấp CCCD", "GPLX": "Số GPLX", "GPLX Date": "Ngày cấp GPLX", "Thường trú": "Địa chỉ thường trú", "SDT": "SĐT", "Ngày": "Ngày nhận", "Start Hour": "Giờ nhận", "Return day": "Ngày trả", "Return Hour": "Giờ trả", "Đơn giá": "Đơn giá", "Thành tiền": "Thành tiền", "Giữ chỗ": "Giữ chỗ", "Còn lại": "Thu khách khi nhận xe", "Số ngày thuê": "Số ngày thuê" };
+  function eventOf(id) {
+    const { g, wallet } = paper(id), at = (d, m, y, h, i) => d && m && y ? Date.UTC(+y, m - 1, +d, +h || 0, +i || 0) - 7 * 3600000 : 0;        // times are Vietnam time, UTC+7
+    const a = at(g["Ngày"], g["Tháng"], g["Năm"], g["Start Hour"], g["Start Min"]), b = at(g["Return day"], g["Return month"], g["Return year"], g["Return Hour"], g["Return Min"]);
+    if (!a || !b) throw Error("Cần có ngày giờ nhận xe và trả xe"); if (b <= a) throw Error("Trả xe phải sau nhận xe"); if (!g["Họ tên"]) throw Error("Chưa có họ tên");
+    const s = k => { const x = new Date(k + 7 * 3600000).toISOString(); return `${x.slice(8, 10)}-${x.slice(5, 7)} ${x.slice(11, 16)}`; }, v = k => g[k] ? g[k] + "đ" : "—";
+    return { a, b, title: `${g["Họ tên"]} ${s(a)} -> ${s(b)}`, notes: [`Khách: ${g["Họ tên"]}`, `SĐT: ${g["SDT"] || "—"}`, `Số ngày thuê: ${g["Số ngày thuê"] || "—"}`, "", `Thành tiền: ${v("Thành tiền")}`, `Đã giữ chỗ: ${v("Giữ chỗ")}`, `Thu khi nhận xe: ${v("Còn lại")}`, `Số tiền cộng ví chủ xe: ${wallet ? wallet + "đ" : "—"}`, `Phụ thu giao sớm/trả muộn: ${v("Phụ thu giao sớm/trả muộn")}`, `Tổng thanh toán còn lại: ${v("Tổng thanh toán còn lại")}`].join("\n") };
+  }
+  function ics(ev, id) {
+    const z = t => new Date(t).toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, ""), e = s => s.replace(/\\/g, "\\\\").replace(/\n/g, "\\n").replace(/[,;]/g, "\\$&"), enc = new TextEncoder();
+    const fold = l => { let o = "", c = 0; for (const ch of l) { const k = enc.encode(ch).length; if (c + k > 73) { o += "\r\n "; c = 1; } o += ch; c += k; } return o; };
+    return ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//miotan//VI", "METHOD:PUBLISH", "BEGIN:VEVENT", `UID:miotan-${id}-${ev.a}@miotan`, `DTSTAMP:${z(Date.now())}`, `DTSTART:${z(ev.a)}`, `DTEND:${z(ev.b)}`, `SUMMARY:${e(ev.title)}`, `DESCRIPTION:${e(ev.notes)}`, ...["-P1D", "-PT4H", "-PT1H"].flatMap(k => ["BEGIN:VALARM", "ACTION:DISPLAY", `DESCRIPTION:${e(ev.title)}`, `TRIGGER:${k}`, "END:VALARM"]), "END:VEVENT", "END:VCALENDAR"].map(fold).join("\r\n") + "\r\n";
+  }
+  const open = u => { location.href = u; };
+  async function act(a, t) {
+    if (a === "contract") {
+      const { r, g } = paper(t.id), blank = Object.keys(NEED).filter(k => !g[k]).map(k => NEED[k]); if (blank.length && !confirm(`Còn trống: ${blank.join(", ")}.\n\nVẫn tạo file?`)) return;
+      toast("Đang tạo hợp đồng…"); let name, c; try { name = `HDTX ${Files.safeName(g["Họ tên"])}.docx`; c = await Files.buildContract(await OneDrive.bytes(TEMPLATE), r); } catch (e) { throw e.status === 404 ? Error(`Không thấy "${TEMPLATE}" trong thư mục Miotan trên OneDrive`) : typeof e === "string" ? Error(e) : e; }
+      const m = await send(t.id, "hopdong", new File([c.blob], name)); await save("trips", { id: t.id, contract_at: hm() }); await load(); viewer(m.id); return toast("✓ Đã tạo và lưu hợp đồng vào chuyến");
+    }
+    const cal = a === "calendar", ev = eventOf(t.id), at = cal ? t.cal_at : t.msg_at;
+    if (!confirm(`${at ? `⚠︎ Đã mở ${cal ? "Lịch" : "tin nhắn"} lúc ${at}. Làm lại có thể bị trùng.\n\n` : ""}${cal ? "Mở Lịch để thêm sự kiện này?" : `Soạn tin nhắn này tới ${MESSAGE_TO}?`}\n\n${ev.title}\n\n${ev.notes}`)) return;
+    await save("trips", { id: t.id, [cal ? "cal_at" : "msg_at"]: hm() }); await load();
+    if (!cal) return open(`sms:${MESSAGE_TO}&body=` + encodeURIComponent(ev.title + "\n\n" + ev.notes));
+    const text = ics(ev, t.id);
+    if (navigator.serviceWorker && navigator.serviceWorker.controller) { const c = await caches.open("tinh-phi-ics"); await c.put(new URL("../event.ics", location.href).href, new Response(text, { headers: { "Content-Type": "text/calendar; charset=utf-8" } })); open("../event.ics?v=" + Date.now()); }
+    else open("data:text/calendar;charset=utf-8," + encodeURIComponent(text));
+  }
+
+  // ---- reading photos: the iPhone's own text reader, through a Shortcut in the share sheet; the text comes back on the clipboard
+  let lastText = "";
+  function texts(files) {
+    return new Promise(done => {
+      const d = document.createElement("dialog"), can = navigator.canShare && navigator.canShare({ files }); document.body.append(d);
+      d.innerHTML = `<form><header><h1>Đọc chữ trong ${files.length} ảnh</h1><button type="button" class="btn" data-x>Đóng</button></header>
+        ${can ? `<div class="sec"><b>1. Gửi ảnh cho phím tắt</b><p class="mut" style="margin:4px 0 10px">Trong bảng chia sẻ, chọn «${SHORTCUT}».</p><button type="button" class="btn p" data-s>Đọc chữ trong ảnh</button></div>` : '<div class="warn">Trình duyệt này không gửi ảnh cho phím tắt được. Dùng iPhone, hoặc điền tay.</div>'}
+        <div class="sec"><b>${can ? "2. " : ""}Dán chữ vào Miotan</b><p class="mut" style="margin:4px 0 10px">Phím tắt chạy xong thì quay lại đây và bấm nút này.</p><button type="button" class="btn" data-p>Dán chữ</button><p class="bad" data-e style="margin:8px 0 0"></p><details style="margin-top:10px"><summary>Dán bằng tay</summary><textarea rows="4" style="width:100%;font:16px inherit;margin:8px 0" aria-label="Chữ trong ảnh"></textarea><button type="button" class="btn" data-m>Dùng chữ này</button></details></div>
+        <footer><button type="button" class="btn" data-n>Bỏ qua, tự điền</button></footer></form>`;
+      const q = s => d.querySelector(s), end = v => { d.onclose = null; d.close(); d.remove(); done(v); }, say = t => q("[data-e]").textContent = t;
+      const use = s => { const a = (s || "").replace(/\r\n?/g, "\n").split(/\s*@@@\s*/); if (!s || !s.trim()) return say("Chưa có chữ nào. Chạy phím tắt trước, rồi bấm lại.");
+        if (s === lastText) return say("Đây là chữ của lần đọc trước. Chạy phím tắt cho các ảnh này trước."); 
+        if (a.length !== files.length && !confirm(`Đã chọn ${files.length} ảnh nhưng có chữ của ${a.length} ảnh. Vẫn dùng?`)) return; lastText = s;
+        if (a.length > files.length) a.splice(files.length - 1, a.length, a.slice(files.length - 1).join("\n")); end(files.map((_, i) => a[i] || "")); };
+      if (can) q("[data-s]").onclick = () => navigator.share({ files }).then(() => { q("[data-p]").classList.add("p"); q("[data-s]").classList.remove("p"); }).catch(e => e.name === "AbortError" || say("Không mở được bảng chia sẻ"));
+      q("[data-p]").onclick = async () => { let s; try { s = await navigator.clipboard.readText(); } catch { q("details").open = true; return say("Không đọc được bộ nhớ tạm. Dán vào ô bên dưới."); } use(s); };
+      q("[data-m]").onclick = () => use(q("textarea").value); q("[data-n]").onclick = () => end(files.map(() => "")); q("[data-x]").onclick = () => end(null); q("form").onsubmit = e => e.preventDefault(); d.onclose = () => end(null); d.showModal();
+    });
+  }
+
+  // ---- opening the app
+  const nav = on => document.querySelector("nav").style.display = on ? "" : "none";
+  const page = h => { nav(false); document.body.className = ""; $("#main").innerHTML = `<div class="trip"><h1 style="margin:20px 0 14px">Miotan</h1>${h}</div>`; };
+  function login(msg) { page(`${msg ? `<div class="warn">${esc(msg)}</div>` : ""}<div class="sec"><p style="margin-top:0">Đăng nhập tài khoản Microsoft cá nhân đang chứa dữ liệu Miotan.</p><button class="btn p" id="in">Đăng nhập OneDrive</button></div>`); $("#in").onclick = () => OneDrive.signIn(); }
+  async function start() {
+    if (navigator.serviceWorker) navigator.serviceWorker.register("../sw.js").catch(() => {});
+    page('<p class="mut">Đang mở dữ liệu…</p>'); let ok; try { ok = await OneDrive.start(); } catch (e) { return login(e.message); } if (!ok) return login();
+    let tried = false; try { tried = !!sessionStorage.getItem("miotan-quiet"); sessionStorage.removeItem("miotan-quiet"); } catch {}
+    if (OneDrive.age() > 8 && !tried) { try { sessionStorage.setItem("miotan-quiet", "1"); return await OneDrive.signIn(true); } catch {} }
+    await open1();
+  }
+  async function open1() {
+    try { await pull(); nav(true); await load(); } catch (e) {
+      if (e instanceof OneDrive.SignIn) return login("Phiên đăng nhập đã hết hạn."); if (e.status === 404) return setup();
+      page(`<div class="warn">Không mở được dữ liệu: ${esc(e.message)}</div><button class="btn p" id="again">Thử lại</button>`); $("#again").onclick = () => { page('<p class="mut">Đang mở dữ liệu…</p>'); open1(); };
+    }
+  }
+  const idle = () => !document.querySelector("dialog[open]") && !UP.some(u => !u.error);
+  document.addEventListener("visibilitychange", async () => {        // back in the app: show what another device may have changed
+    if (document.visibilityState !== "visible" || !data || !idle()) return; if (OneDrive.age() > 20) return location.reload();
+    try { const it = await OneDrive.info(FILE); if (it.cTag !== tag && idle()) { await chain.catch(() => {}); await pull(); if (idle()) { const y = scrollY; await load(); scrollTo(0, y); } } } catch {}
+  });
+  const foot = () => `<p class="mut" style="margin-top:26px">Dữ liệu trong OneDrive, cập nhật lúc ${read}. <button class="btn" data-cloud="again">Làm mới</button> <button class="btn" data-cloud="out">Đăng xuất</button></p>`;
+  document.addEventListener("click", async e => { const b = e.target.closest("[data-cloud]"); if (!b) return; if (b.dataset.cloud === "out") { if (!confirm("Đăng xuất Miotan trên máy này? Dữ liệu vẫn còn trong OneDrive.")) return; OneDrive.signOut(); data = null; return login(); } b.disabled = true; try { await pull(); await load(); toast("✓ Đã làm mới"); } catch (x) { toast("Lỗi: " + x.message); b.disabled = false; } });
+
+  // ---- first run: copy everything over from the folder made on the Mac. The data file goes last, so a stopped copy can simply be started again.
+  function setup() {
+    page(`<div class="sec"><h2>Chưa có dữ liệu trong OneDrive</h2><p>Làm một lần trên máy Mac: chọn thư mục «Miotan chuyen OneDrive». Nếu bạn đã chuyển rồi, hãy kiểm tra có đúng tài khoản Microsoft không.</p><div class="links"><label class="btn p pick">Chọn thư mục<input type="file" id="imp" webkitdirectory multiple aria-label="Chọn thư mục dữ liệu"></label><button class="btn" data-cloud="out">Đăng xuất</button></div><p id="is" role="status"></p><progress id="ip" max="1" value="0" style="width:100%" hidden></progress></div>`);
+    $("#imp").onchange = e => { const l = [...e.target.files]; e.target.value = ""; if (l.length) importAll(l); };
+  }
+  let importing = false; addEventListener("beforeunload", e => { if (importing) e.preventDefault(); });
+  async function importAll(list) {
+    const say = (t, bad) => { const x = $("#is"); x.textContent = t; x.className = bad ? "bad" : ""; }, inp = $("#imp"), nf = s => s.normalize("NFC"); inp.disabled = importing = true; let lock; try { lock = await navigator.wakeLock.request("screen"); } catch {}
+    try {
+      const at = new Map(list.map(f => [nf(f.webkitRelativePath.split("/").slice(1).join("/")), f])), src = at.get(FILE); if (!src) throw Error(`Thư mục này không có ${FILE}`);
+      const d = JSON.parse(await src.text()); for (const t in COLS) if (!Array.isArray(d[t])) throw Error("File dữ liệu không đúng định dạng");
+      try { await OneDrive.info(FILE); throw Error("OneDrive đã có dữ liệu Miotan, không ghi đè"); } catch (e) { if (e.status !== 404) throw e; }
+      const jobs = d.media.map(m => { const t = d.trips.find(t => t.id === m.trip_id), dir = `${HOME}/${t.media_dir}/${SUB[m.kind]}`; return { m, dir, f: at.get(nf(`${dir}/${m.file}`)) }; }), lost = jobs.filter(j => !j.f || j.f.size !== j.m.size); if (lost.length) throw Error(`Thiếu ${lost.length} file trong thư mục, ví dụ ${lost[0].m.file}. Chưa chuyển gì.`);
+      const tpl = at.get(TEMPLATE); if (!tpl) throw Error(`Thư mục này không có ${TEMPLATE}`);
+      const total = jobs.reduce((s, j) => s + j.f.size, 0); let sent = 0, n = 0; $("#ip").hidden = false; const live = new Map(), show = () => { const x = sent + [...live.values()].reduce((a, b) => a + b, 0); $("#ip").value = x / total; say(`Đang chuyển ${n}/${jobs.length} file, ${Math.round(x / 1e6)}/${Math.round(total / 1e6)} MB. Giữ trang này mở.`); };
+      const have = new Map(), dirs = [...new Set(jobs.map(j => j.dir))]; say("Đang kiểm tra OneDrive…"); for (let i = 0; i < dirs.length; i += 6) await Promise.all(dirs.slice(i, i + 6).map(async k => { for (const x of await OneDrive.list(k)) have.set(nf(`${k}/${x.name}`), x); }));
+      const wait = [...jobs]; await Promise.all([0, 1, 2].map(async () => { for (let j; j = wait.shift();) {
+        const old = have.get(nf(`${j.dir}/${j.m.file}`)); let it = old && old.size === j.f.size ? old : null;
+        if (!it) { it = await OneDrive.upload(`${j.dir}/${j.m.file}`, j.f, p => { live.set(j, p * j.f.size); show(); }); if (it.size !== j.f.size) throw Error(`${j.m.file}: không đủ dung lượng`); }
+        j.m.item = it.id; j.m.file = it.name; live.delete(j); sent += j.f.size; n++; show(); } }));
+      await OneDrive.upload(TEMPLATE, tpl); d.saved = stamp(); await OneDrive.write(FILE, d); importing = false; await pull(); nav(true); await load(); toast(`✓ Đã chuyển xong: ${d.trips.filter(t => !t.deleted).length} chuyến, ${n} file`);
+    } catch (e) { if (e instanceof OneDrive.SignIn) { importing = false; return login("Phiên đăng nhập đã hết hạn. Đăng nhập lại rồi chọn thư mục, các file đã chuyển sẽ được giữ."); } say("Lỗi: " + e.message + (e.status || /kết nối/.test(e.message) ? " Chọn lại thư mục để chuyển tiếp." : ""), true); }
+    finally { importing = false; if ($("#imp")) $("#imp").disabled = false; if (lock) lock.release().catch(() => {}); }
+  }
+  async function api(path, b) {
+    if (path === "/api/all") return live();
+    if (path === "/api/save") return save(b.table, b.row);
+    if (path === "/api/delete") return remove(b.table, b.id, b.undo);
+    throw Error("Chức năng này chỉ có trên máy Mac");
+  }
+  return { api, send, src, docButtons, act, texts, start, foot };
+})();
