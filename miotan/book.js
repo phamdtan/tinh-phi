@@ -18,7 +18,7 @@ var Book = (function () {
     }
     for (const l of live(d.ledger)) {
       const guess = /\s*\(ngày ước tính\)/.test(l.note || ""), note = (l.note || "").replace(/\s*\(ngày ước tính\)/, ""), m = (l.months || "").split(",").filter(Boolean).map(x => "t" + +x.slice(5, 7)).join("+");
-      out.push({ date: l.date, blank: guess, a: l.id <= IMPORTED && note ? note : [l.category + (m ? " " + m : ""), note].filter(Boolean).join(": "), I: n(l.amount), st: "done" });
+      out.push({ date: l.date, blank: guess, a: l.id <= IMPORTED && note ? note : [l.category + (m ? " " + m : ""), note || Calc.forTrip(l, d)].filter(Boolean).join(": "), I: n(l.amount), st: "done" });
     }
     out.forEach((r, i) => r.i = i); out.sort((x, y) => x.date < y.date ? -1 : x.date > y.date ? 1 : x.i - y.i);
     let sum = 0; for (const r of out) { if (r.I == null) r.I = n(r.G) + n(r.H) - n(r.less); r.J = sum += r.I; }
@@ -28,7 +28,7 @@ var Book = (function () {
   const LINES = ["Ngày", "Loại", "Nội dung", "Chi tiết", "Số tiền", "Số dư quỹ"];
   function history(d) {
     const live = a => a.filter(x => !x.deleted), name = t => (d.customers.find(c => c.id === t.customer_id) || {}).name || "Khách";
-    const all = [...live(d.trips).flatMap(Calc.fundLines).map(x => ({ date: x.date, amount: n(x.amount), cat: "Chuyến", title: name(x.trip) + (x.trip.code ? ` (${x.trip.code})` : ""), sub: x.what })), ...live(d.ledger).map(l => ({ date: l.date, amount: n(l.amount), cat: l.category, title: l.category, sub: l.note }))].sort((a, b) => a.date < b.date ? 1 : -1);
+    const all = [...live(d.trips).flatMap(Calc.fundLines).map(x => ({ date: x.date, amount: n(x.amount), cat: "Chuyến", title: name(x.trip) + (x.trip.code ? ` (${x.trip.code})` : ""), sub: x.what })), ...live(d.ledger).map(l => ({ date: l.date, amount: n(l.amount), cat: l.category, title: l.category, sub: l.note || Calc.forTrip(l, d) }))].sort((a, b) => a.date < b.date ? 1 : -1);
     let sum = 0; for (let i = all.length; i--;) all[i].left = sum += all[i].amount;
     return all;
   }

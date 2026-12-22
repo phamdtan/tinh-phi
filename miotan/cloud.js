@@ -26,7 +26,9 @@ var Cloud = (function () {
     const k = await kept(); if (!k) return false; data = k.d; read = k.at; named(data); off = true; document.documentElement.classList.add("off"); page(""); await gate(); nav(true);
     if (!$("#off")) $("#main").insertAdjacentHTML("beforebegin", `<div id="off" class="warn" role="status"><span>Không có mạng. Chỉ xem, dữ liệu lúc ${esc(read)}.</span><button class="btn" data-cloud="on">Thử lại</button></div>`); await load(); return true;
   }
-  const named = d => { if (d.settings) { CATS = d.settings.cats; MONTHLY = d.settings.monthly; HELPER = d.settings.helper; } };
+  const named = d => {
+    for (const l of d.ledger) if (l.category === "Giao xe") l.category = "Phí giao xe";            // its name until 22/12/2026
+    if (d.settings) { d.settings.cats = [...new Set(d.settings.cats.map(c => c === "Giao xe" ? "Phí giao xe" : c))]; CATS = d.settings.cats; MONTHLY = d.settings.monthly; HELPER = d.settings.helper; } };
   addEventListener("online", async () => { if (off && await reach()) location.reload(); });
   async function pull() {
     const it = await OneDrive.info(FILE), r = await fetch(it["@microsoft.graph.downloadUrl"], { cache: "no-store" }); if (!r.ok) throw Error("Không đọc được dữ liệu");
@@ -64,7 +66,7 @@ var Cloud = (function () {
     for (let i = 0; i < 4; i++) {
       try {
         if (i) { await new Promise(r => setTimeout(r, 400 * i)); await pull(); if ((data.ops || []).includes(op)) return out; }     // it had been saved; only the answer was lost
-        const next = structuredClone(data); out = fn(next); next.ops = [...(next.ops || []), op].slice(-20); next.saved = stamp();
+        const next = structuredClone(data); out = fn(next); named(next); next.ops = [...(next.ops || []), op].slice(-20); next.saved = stamp();
         const day = stamp().slice(0, 10), old = data.backup !== day && data; next.backup = day;
         const it = await OneDrive.write(FILE, next, etag); if (old) backup(old, day); data = next; tag = it.cTag; etag = it.eTag; read = hm().slice(0, 5); keep(); bookLater(); return out;
       } catch (e) { err = e; if (e instanceof OneDrive.SignIn || (e.status && e.status !== 412 && e.status !== 409 && e.status !== 429 && e.status < 500)) throw e; }
@@ -72,7 +74,7 @@ var Cloud = (function () {
     throw err && !err.status ? Error("Mất kết nối, chưa lưu được. Hãy thử lại") : err;
   });
   // ---- "Doanh thu Miotan.xlsx": rewritten from the data after every change, and on opening if it is older than the data
-  const BOOK = "Doanh thu Miotan.xlsx", LAYOUT = "2"; let bookTimer, bookUrl = "", bookText = "";
+  const BOOK = "Doanh thu Miotan.xlsx", LAYOUT = "3"; let bookTimer, bookUrl = "", bookText = "";
   const bookLine = () => `<p class="mut" id="book">${bookUrl ? `<a href="${esc(bookUrl)}" target="_blank" style="color:var(--acc)">${BOOK}</a>` : BOOK}${bookText}</p>`;
   const bookSay = (it, t) => { if (it && it.webUrl) bookUrl = it.webUrl; bookText = t; const e = $("#book"); if (e) e.outerHTML = bookLine(); };
   const bookLater = (ms = 1500) => { clearTimeout(bookTimer); bookTimer = setTimeout(() => writeBook().catch(e => { console.warn("book", e.message); if (e instanceof OneDrive.SignIn) return; bookSay(null, e.status === 423 || e.status === 409 ? ": đang mở ở nơi khác nên chưa cập nhật. Đóng file, Miotan sẽ tự thử lại." : ": chưa cập nhật được, sẽ tự thử lại."); bookLater(60000); }), ms); };

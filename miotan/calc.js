@@ -34,6 +34,7 @@ var Calc = (function () {
     }
     return out;
   }
+  const forTrip = (l, d) => { const t = l.trip_id && d.trips.find(t => t.id === +l.trip_id), c = t && d.customers.find(c => c.id === t.customer_id); return c ? `Chuyến ${t.code ? t.code + " " : ""}${c.name}` : ""; };       // shown when an expense has a trip but no note
   const sum = a => a.reduce((s, x) => s + n(x.amount), 0);
   function fund(trips, ledger) {
     const total = sum(trips.flatMap(fundLines)) + sum(ledger);
@@ -126,5 +127,5 @@ var Calc = (function () {
     const text = plain(fields.join(" ")), digits = fields.map(f => String(f == null ? "" : f).replace(/[ .]/g, "")).join(" ");
     return plain(q).split(/\s+/).filter(Boolean).every(w => text.includes(w) || (/^\d{3,}$/.test(w) && digits.includes(w)));
   }
-  return { n, RATE, KM_DAY, OVER, overKm, mioto, pickup, paidStart, left, income, full, revenue, paid, fundLines, fund, months, chargeFor, overlaps, daysFor, checkTrip, checkPerson, jobs, calKey, calOld, parseCal, compareCal, plain, matches, NOT_CAR };
+  return { n, forTrip, RATE, KM_DAY, OVER, overKm, mioto, pickup, paidStart, left, income, full, revenue, paid, fundLines, fund, months, chargeFor, overlaps, daysFor, checkTrip, checkPerson, jobs, calKey, calOld, parseCal, compareCal, plain, matches, NOT_CAR };
 })();
