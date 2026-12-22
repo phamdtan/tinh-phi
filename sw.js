@@ -1,6 +1,6 @@
 // Offline cache: the app works without internet after the first visit.
 // Bump VERSION whenever a file changes so phones pick up the new copy.
-const VERSION = "tinh-phi-v6";
+const VERSION = "tinh-phi-v7";
 const FILES = ["./", "index.html", "qr.js", "etc.js", "giay-to.html", "giay-to-rules.js", "giay-to-files.js", "manifest.webmanifest", "icon-192.png", "icon-512.png", "apple-touch-icon.png"];
 
 self.addEventListener("install", e => e.waitUntil(caches.open(VERSION).then(c => c.addAll(FILES)).then(() => self.skipWaiting())));

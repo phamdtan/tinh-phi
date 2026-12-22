@@ -71,6 +71,6 @@ const ETC = (() => {
     trips.sort((a, b) => a.at < b.at ? 1 : -1);            // newest first
     return { trips: [...trips, ...loose], missing: [...new Set(noAmount.map(e => e.at))].filter(at => !full.has(at)) };
   }
-  const when = at => at ? `${at.slice(8, 10)}/${at.slice(5, 7)}/${at.slice(2, 4)} ${at.slice(11, 16)}` : "không rõ giờ";
+  const when = at => at ? `${at.slice(8, 10)}/${at.slice(5, 7)} ${at.slice(11, 16)}` : "không rõ giờ";
   return { isEtc, parse, merge, when };
 })();
