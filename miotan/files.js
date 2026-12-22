@@ -107,6 +107,26 @@ const MONEY_HEADERS = ["Đơn giá", "Thành tiền", "Giữ chỗ", "Còn lại
 const MARK = "\uE000";                 // follows each filled-in amount until the paragraph is finished
 const dongSign = xml => xml.replace(/\uE000((?:(?!<\/w:p>)(?:<[^>]*>|\s))*)V((?:<(?!\/w:p>)[^>]*>)*)N((?:<(?!\/w:p>)[^>]*>)*)D/g,
   (m, a, b, c) => "đ" + (a + b + c).replace(/(^|>)\s+(?=<|$)/g, "$1")).replace(/\uE000/g, "đ");
+// The template's list numbers (3.1, 4.2, 5.1.1…) have no size of their own: Word on a computer takes it from the paragraph,
+// but iPhone falls back to the 14 pt default, not bold. Writing the paragraph's size and bold on the numbers makes every app agree.
+function sizeNumbers(numbering, doc) {
+  const abs = Object.fromEntries([...numbering.matchAll(/<w:num w:numId="(\d+)"[^>]*>\s*<w:abstractNumId w:val="(\d+)"/g)].map(m => [m[1], m[2]])), use = {};
+  for (const [p] of doc.matchAll(/<w:pPr>(?:(?!<\/w:pPr>).)*<w:numPr>(?:(?!<\/w:pPr>).)*<\/w:pPr>/gs)) {
+    const id = (p.match(/<w:numId w:val="(\d+)"/) || [])[1], lvl = (p.match(/<w:ilvl w:val="(\d+)"/) || [0, "0"])[1]; if (!(id in abs)) continue;
+    const r = (p.match(/<w:rPr>.*<\/w:rPr>/s) || [""])[0]; (use[abs[id] + "/" + lvl] = use[abs[id] + "/" + lvl] || []).push([(r.match(/<w:sz w:val="(\d+)"/) || [])[1], /<w:b\/>/.test(r)]);
+  }
+  const AFTER = /<w:(?:highlight|u|effect|bdr|shd|fitText|vertAlign|rtl|cs|em|lang|eastAsianLayout|specVanish|oMath)\b/;
+  return numbering.replace(/<w:abstractNum [^>]*w:abstractNumId="(\d+)".*?<\/w:abstractNum>/gs, (a, id) => a.replace(/<w:lvl w:ilvl="(\d+)".*?<\/w:lvl>/gs, (l, n) => {
+    const u = use[id + "/" + n]; if (!u) return l; const sizes = u.map(x => x[0]).filter(Boolean); if (!sizes.length) return l;
+    const size = [...new Set(sizes)].sort((x, y) => sizes.filter(k => k === y).length - sizes.filter(k => k === x).length)[0];
+    if (!/<w:rPr>/.test(l)) l = l.replace(/<\/w:lvl>$/, "<w:rPr></w:rPr></w:lvl>");
+    return l.replace(/<w:rPr>(.*?)<\/w:rPr>/s, (_, r) => {
+      if (!/<w:b[ \/]/.test(r) && u.every(x => x[1])) { const f = (r.match(/^\s*(?:<w:rStyle [^>]*\/>)?\s*(?:<w:rFonts [^>]*\/>)?/) || [""])[0]; r = f + "<w:b/>" + r.slice(f.length); }
+      if (!/<w:sz /.test(r)) { const i = r.search(AFTER), k = i < 0 ? r.length : i; r = r.slice(0, k).replace(/<w:szCs [^>]*\/>/, "") + `<w:sz w:val="${size}"/><w:szCs w:val="${size}"/>` + r.slice(k); }
+      return `<w:rPr>${r}</w:rPr>`;
+    });
+  }));
+}
 async function buildContract(templateBuf, row) {
   const values = Object.fromEntries(EXCEL_HEADERS.map((h, i) => [mergeName(h), row[i] ?? ""]));
   const run = String.raw`<w:r\b[^>]*>(?:(?!</w:r>).)*?`;
@@ -176,6 +196,8 @@ async function buildContract(templateBuf, row) {
       f.data = dec.decode(f.data).replace(/<Relationship [^>]*mailMergeSource[^>]*\/>/g, "");
     }
   }
+  const num = files.find(f => f.name === "word/numbering.xml"), doc = files.find(f => f.name === "word/document.xml");
+  if (num && doc) num.data = sizeNumbers(dec.decode(num.data), typeof doc.data === "string" ? doc.data : dec.decode(doc.data));
   if (!fields) throw "Mẫu này không có trường trộn thư (MERGEFIELD).";
   return { blob: await zip(files), missing: [...missing].sort() };
 }
