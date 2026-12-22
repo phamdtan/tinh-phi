@@ -186,11 +186,12 @@
 
 <script src="giay-to-rules.js"></script>
 <script src="giay-to-files.js"></script>
+<script src="etc.js"></script>
 <script>
 const SHORTCUT = "Đọc giấy tờ";
 const MESSAGE_TO = "+84786268531";
 const SEP = /\n?\s*@@@\s*\n?/;            // the Shortcut puts @@@ between photos
-// req: needed for the contract · money: shown as 1 411 000 · date: dd/mm/yyyy · dt: hh:mm dd/mm/yyyy
+// req: needed for the contract · money: shown as 1.411.000 · date: dd/mm/yyyy · dt: hh:mm dd/mm/yyyy
 const FIELDS = [
   { key:"name",       vi:"Họ và tên", req:true },
   { key:"dob",        vi:"Ngày sinh", req:true, date:true },
@@ -234,7 +235,7 @@ function toast(msg, ms = 1800) {
 }
 
 // ---------- Number & date display ----------
-const group3 = d => d.replace(/\B(?=(\d{3})+(?!\d))/g, " ");
+const group3 = d => d.replace(/\B(?=(\d{3})+(?!\d))/g, ".");
 const fmtMoney = v => { const s = String(v ?? ""), d = s.replace(/\D/g, ""); return d ? (/^\s*-/.test(s) ? "-" : "") + group3(d) : ""; };
 const p2 = n => String(n).padStart(2, "0");
 function tidyDate(f, v) {      // 25122026 → 25/12/2026 · 103025122026 → 10:30 25/12/2026
@@ -351,7 +352,7 @@ function renderSummary() {
   let html = `<div class="sname">${esc(val("name").toUpperCase()) || "<span style='color:var(--muted)'>(chưa có tên)</span>"}</div>
     ${val("phone") ? `<div class="sline">📞 ${esc(val("phone"))}</div>` : ""}
     <div class="sline">🚗 ${esc(val("start") || "?")} → ${esc(val("end") || "?")}${days ? ` · ${esc(days)} ngày` : ""}</div>
-    <div class="srem">Còn lại khi nhận xe: <b>${rem ? esc(rem) + " ₫" : "—"}</b></div>
+    <div class="srem">Còn lại khi nhận xe: <b>${rem ? esc(rem) + "đ" : "—"}</b></div>
     <div class="chips"><a href="#" data-go="surcharge">${raw("surcharge") ? "Phụ thu " + esc(val("surcharge")) : "＋ Phụ thu"}</a>
       <a href="#" data-go="delivery">${val("delivery") ? "Giao: " + esc(val("delivery")) : "＋ Địa chỉ giao xe"}</a></div>`;
   if (nc) {
@@ -411,14 +412,27 @@ function fill() {
   afterChange();
 }
 
+// ETC screenshots belong to Tính phí: hand them over and open it. Returns the text that is left for this page ("" = all handed over).
+let etcSent = 0;
+function routeEtc(raw, cut) {
+  const texts = raw.replace(/\r\n?/g, "\n").split(SEP).map(t => t.trim()).filter(Boolean), etc = texts.filter(ETC.isEtc);
+  etcSent = etc.length;
+  if (!etc.length) return raw;
+  localStorage.setItem("etc-inbox", JSON.stringify({ texts: etc, cut: !!cut }));
+  if (etc.length === texts.length) { location.href = "./#etc"; return ""; }
+  return texts.filter(t => !ETC.isEtc(t)).join("\n@@@\n");
+}
+const etcInfo = () => etcSent ? ` ${etcSent} ảnh ETC đã chuyển sang <a href="./#etc">Tính phí ›</a>` : "";
+
 // ---------- Getting the text in ----------
 $("runShortcut").onclick = () => { location.href = "shortcuts://run-shortcut?name=" + encodeURIComponent(SHORTCUT); };
 const hint = (t, err) => { $("hint").innerHTML = t; $("hint").className = "hint" + (err ? " err" : ""); };
 $("paste").onclick = async () => {
   try {
-    const t = await navigator.clipboard.readText();
+    let t = await navigator.clipboard.readText();
     if (!t.trim()) return hint("Bộ nhớ tạm đang trống.", true);
-    const n = addTexts(t, true); hint(`✓ Đã đọc ${n} ảnh từ bộ nhớ tạm (khách mới).`); toast(`✓ Đã đọc ${n} ảnh`);
+    if (!(t = routeEtc(t))) return;
+    const n = addTexts(t, true); hint(`✓ Đã đọc ${n} ảnh từ bộ nhớ tạm (khách mới).${etcInfo()}`); toast(`✓ Đã đọc ${n} ảnh`);
     $("paste").classList.remove("attn");
   } catch { hint("Không đọc được bộ nhớ tạm — dùng ô <b>Dán chữ thủ công</b> bên dưới.", true); }
 };
@@ -468,7 +482,8 @@ async function fromLink() {
     try { t = decodeURIComponent(m[2].replace(/\+/g, "%20")); }
     catch { ({ text: t, cut } = tolerantDecode(m[2].replace(/\+/g, "%20"))); }
   }
-  if (t.trim()) { const n = addTexts(t, true); hint(`✓ Đã đọc ${n} ảnh từ phím tắt (khách mới).`); toast(`✓ Đã đọc ${n} ảnh`); }
+  if (t.trim() && !(t = routeEtc(t, cut))) return;
+  if (t.trim()) { const n = addTexts(t, true); hint(`✓ Đã đọc ${n} ảnh từ phím tắt (khách mới).${etcInfo()}`); toast(`✓ Đã đọc ${n} ảnh`); }
   if (cut) cutWarning();
 }
 window.addEventListener("hashchange", fromLink);
@@ -485,10 +500,10 @@ $("fields").addEventListener("click", e => {
   if (b) { const k = b.dataset.copy; if (raw(k)) copyText(raw(k), b, "Đã copy " + F[k].vi); else toast(F[k].vi + " đang trống"); return; }
   if (e.target.id === "copyCust") { e.preventDefault(); copyText(FIELDS.slice(0, 9).map(f => `${f.vi}: ${raw(f.key)}`).join("\n"), null, "Đã copy thông tin khách"); }
 });
-$("copyAll").onclick = () => copyText(FIELDS.map(f => `${f.vi}: ${raw(f.key)}`).join("\n"), null, "Đã copy tất cả");
+$("copyAll").onclick = () => copyText(FIELDS.map(f => `${f.vi}: ${val(f.key)}${f.money && val(f.key) ? "đ" : ""}`).join("\n"), null, "Đã copy tất cả");
 
 // ---------- Event text (same as the Mac app) ----------
-const vnd = s => { const d = (s || "").replace(/[^\d-]/g, ""); return d ? group3(d) + " VND" : "—"; };
+const vnd = s => { const d = (s || "").replace(/[^\d-]/g, ""); return d ? group3(d) + "đ" : "—"; };
 function eventInfo() {
   const name = val("name").toUpperCase(), a = parseVN(val("start")), b = parseVN(val("end"));
   if (!name) throw "Chưa có Họ và tên.";

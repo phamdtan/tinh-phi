@@ -36,6 +36,17 @@
   .calc.total { font-size:19px; }
   .calc.total b { color:var(--accent); }
   .warn { color:var(--warn); font-size:14px; padding:0 16px 12px; display:none; }
+  .note { font-size:14px; color:var(--muted); margin:0 6px 14px; }
+  .note.err { color:var(--warn); }
+  .trip { display:flex; align-items:center; gap:8px; padding:10px 6px 10px 16px; border-bottom:1px solid var(--line); }
+  .trip:last-child { border-bottom:none; }
+  .trip div { flex:1; min-width:0; }
+  .trip small { display:block; color:var(--muted); font-size:13px; }
+  .trip small.warn { display:block; padding:0; color:var(--warn); }
+  .trip b { font-variant-numeric:tabular-nums; }
+  .trip button { flex:0 0 40px; background:none; color:var(--muted); padding:8px 0; }
+  .trip.sum { padding-right:16px; }
+  .trip.sum button { flex:0 0 auto; color:var(--warn); font-size:15px; }
   pre { margin:0; padding:14px 16px; white-space:pre-wrap; font:16px/1.5 -apple-system, sans-serif; }
   .buttons { display:flex; gap:10px; }
   button { flex:1; font:inherit; font-weight:600; padding:14px; border-radius:12px; border:none; cursor:pointer; }
@@ -66,12 +77,20 @@
 
   <p class="gtitle">Nhập</p>
   <div class="group">
-    <label class="row"><span>Tiền thuê còn lại</span><input id="remaining" inputmode="numeric" placeholder="0"><em>VND</em></label>
-    <label class="row"><span>ETC</span><input id="etc" inputmode="numeric" placeholder="0"><em>VND</em></label>
+    <label class="row"><span>Tiền thuê còn lại</span><input id="remaining" inputmode="numeric" placeholder="0"><em>đ</em></label>
+    <label class="row"><span>ETC</span><input id="etc" inputmode="numeric" placeholder="0"><em>đ</em></label>
     <label class="row"><span>ODO nhận</span><input id="odoStart" inputmode="numeric" placeholder="0"><em>km</em></label>
     <label class="row"><span>ODO trả</span><input id="odoEnd" inputmode="numeric" placeholder="0"><em>km</em></label>
-    <label class="row"><span>Phí vệ sinh</span><input id="cleaning" inputmode="numeric" placeholder="0"><em>VND</em></label>
+    <label class="row"><span>Phí vệ sinh</span><input id="cleaning" inputmode="numeric" placeholder="0"><em>đ</em></label>
   </div>
+
+  <p class="gtitle">Phí ETC từ ảnh</p>
+  <div class="buttons" style="margin-bottom:10px">
+    <button id="etcRead" class="secondary">📷 Đọc ảnh ETC</button>
+    <button id="etcPaste" class="secondary">📋 Dán chữ</button>
+  </div>
+  <p class="note" id="etcNote">Chọn ảnh chụp “Lịch sử giao dịch › Xe qua trạm”. Lượt trùng giữa các ảnh được tự bỏ.</p>
+  <div class="group" id="etcList" hidden></div>
 
   <p class="gtitle">Tính toán</p>
   <div class="group">
@@ -103,6 +122,7 @@
   </div>
 </main>
 <script src="qr.js"></script>
+<script src="etc.js"></script>
 <script>
 const PRICE_PER_KM = 600;
 // Field 38 of the Techcombank VietQR (bank 970407, account 2401200167). The amount is added as field 54.
@@ -111,7 +131,68 @@ let qrPayload = "";
 const $ = id => document.getElementById(id);
 const FIELDS = ["remaining", "etc", "odoStart", "odoEnd", "cleaning"];
 const num = id => { const d = $(id).value.replace(/\D/g, ""); return d === "" ? null : +d; };
-const fmt = n => n == null ? "" : String(n).replace(/\B(?=(\d{3})+(?!\d))/g, " ");
+const group = (n, sep) => n == null ? "" : String(n).replace(/\B(?=(\d{3})+(?!\d))/g, sep);
+const fmt = n => group(n, ".");          // money: 1.500.000
+const fmtKm = n => group(n, " ");        // km: 12 350
+const show = (k, n) => k.startsWith("odo") ? fmtKm(n) : fmt(n);
+
+// ---------- ETC trips read from screenshots ----------
+let etc = { trips: [], missing: [] };
+try { etc = Object.assign(etc, JSON.parse(localStorage.getItem("tinh-phi-etc"))); } catch {}
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const etcNote = (t, err) => { $("etcNote").textContent = t; $("etcNote").className = "note" + (err ? " err" : ""); };
+function setEtc(next) {              // the ETC amount always equals the listed trips; without trips it is typed by hand
+  const had = etc.trips.length; etc = next;
+  localStorage.setItem("tinh-phi-etc", JSON.stringify(etc));
+  if (etc.trips.length || had) $("etc").value = etc.trips.length ? fmt(etc.trips.reduce((a, t) => a + t.amount, 0)) : "";
+  renderEtc(); update();
+}
+function renderEtc() {
+  const n = etc.trips.length;
+  $("etc").readOnly = n > 0;
+  $("etcList").hidden = !n && !etc.missing.length;
+  $("etcList").innerHTML = etc.trips.map((t, i) => `<div class="trip"><div>${esc(t.station || "(không rõ trạm)")}
+      <small${t.at ? "" : ' class="warn"'}>${t.at ? ETC.when(t.at) : "Thẻ bị cắt, không thấy giờ — kiểm tra có trùng không"}</small>
+      ${t.differs ? '<small class="warn">Hai ảnh đọc ra số tiền khác nhau — kiểm tra lại</small>' : ""}</div>
+      <b>${fmt(t.amount)}đ</b><button data-trip="${i}" aria-label="Xoá lượt ${esc(t.station)}">✕</button></div>`).join("")
+    + etc.missing.map(at => `<div class="trip"><div>Lượt lúc ${ETC.when(at)}<small class="warn">Không thấy số tiền, chưa được cộng — chụp thêm ảnh có đủ thẻ này</small></div></div>`).join("")
+    + (n ? `<div class="trip sum"><div><b>${n} lượt · ${$("etc").value}đ</b></div><button data-all="1">Xoá danh sách</button></div>` : "");
+}
+$("etcList").onclick = e => {
+  const b = e.target.closest("button"); if (!b) return;
+  if (b.dataset.all) { if (confirm("Xoá danh sách ETC?")) { setEtc({ trips: [], missing: [] }); etcNote("Đã xoá danh sách ETC."); } return; }
+  setEtc({ trips: etc.trips.filter((_, i) => i !== +b.dataset.trip), missing: etc.missing });
+};
+function readEtc(texts, cut) {
+  const pics = texts.filter(ETC.isEtc), stamp = Date.now();
+  if (!pics.length) return etcNote("Không thấy giao dịch ETC trong ảnh — chọn ảnh “Xe qua trạm”.", true);
+  const found = pics.flatMap((t, i) => ETC.parse(t, stamp + "-" + i)), withAmount = found.filter(e => e.amount != null).length;
+  let next = ETC.merge(found), before = 0;
+  if (etc.trips.length) {
+    const both = ETC.merge([...etc.trips, ...etc.missing.map(at => ({ at, amount: null })), ...found]);
+    const hasNew = both.trips.length > etc.trips.length;
+    if (!hasNew || confirm(`Đang có ${etc.trips.length} lượt ETC.\nOK = thêm ảnh mới vào danh sách.\nHuỷ = thay bằng ảnh mới.`)) { before = etc.trips.length; next = both; }
+  }
+  setEtc(next);
+  const dup = before + withAmount - next.trips.length;
+  etcNote(`${cut ? "⚠︎ Link từ phím tắt bị cắt, có thể thiếu ảnh — bấm 📋 Dán chữ để đọc đủ. " : ""}Đã đọc ${pics.length} ảnh: ${next.trips.length} lượt${dup > 0 ? `, đã bỏ ${dup} lượt trùng` : ""}.`, cut);
+}
+const splitPhotos = t => t.replace(/\r\n?/g, "\n").split(/\n?\s*@@@\s*\n?/).map(x => x.trim()).filter(Boolean);
+$("etcRead").onclick = () => { location.href = "shortcuts://run-shortcut?name=" + encodeURIComponent("Đọc giấy tờ"); };
+$("etcPaste").onclick = async () => {
+  let t; try { t = await navigator.clipboard.readText(); } catch { return etcNote("Không đọc được bộ nhớ tạm.", true); }
+  if (!t.trim()) return etcNote("Bộ nhớ tạm đang trống.", true);
+  readEtc(splitPhotos(t));
+};
+// giay-to.html (where the Shortcut lands) leaves ETC screenshots here and opens this page.
+function takeInbox() {
+  const raw = localStorage.getItem("etc-inbox");
+  if (location.hash === "#etc") history.replaceState(null, "", location.pathname);
+  if (!raw) return;
+  localStorage.removeItem("etc-inbox");
+  try { const m = JSON.parse(raw); readEtc(m.texts, m.cut); $("etcNote").scrollIntoView({ block: "center" }); } catch { etcNote("Không đọc được dữ liệu ETC.", true); }
+}
+window.addEventListener("hashchange", () => { if (location.hash === "#etc") takeInbox(); });
 
 function update() {
   const v = Object.fromEntries(FIELDS.map(k => [k, num(k)]));
@@ -120,23 +201,24 @@ function update() {
   const bad = km != null && km < 0;
   const charge = km != null && !bad ? km * PRICE_PER_KM : null;
 
-  $("km").textContent = km == null ? "—" : `${fmt(Math.abs(km))} km${bad ? " ⚠︎" : ""}`;
-  $("charge").textContent = charge == null ? "—" : `${fmt(charge)} VND`;
+  $("km").textContent = km == null ? "—" : `${fmtKm(Math.abs(km))} km${bad ? " ⚠︎" : ""}`;
+  $("charge").textContent = charge == null ? "—" : `${fmt(charge)}đ`;
   $("warn").style.display = bad ? "block" : "none";
   // Total = còn lại + ETC + phí sạc + vệ sinh; an empty amount counts as 0, a backwards ODO blocks the total.
   const parts = [v.remaining, v.etc, charge, v.cleaning];
   const total = bad || parts.every(n => n == null) ? null : parts.reduce((a, n) => a + (n || 0), 0);
-  $("total").textContent = total == null ? "—" : `${fmt(total)} VND`;
+  $("total").textContent = total == null ? "—" : `${fmt(total)}đ`;
   qrPayload = QR.vietQR(MERCHANT, total || null);
   QR.drawQR($("qrmini"), qrPayload, 4);
 
-  const money = n => n == null ? "… VND" : `${fmt(n)} VND`;
+  const money = n => n == null ? "…đ" : `${fmt(n)}đ`;
   $("out").textContent = [
     `Tiền thuê còn lại: ${money(v.remaining)}`,
     `ETC: ${money(v.etc)}`,
-    `Tổng km phát sinh: ${km == null || bad ? "…" : fmt(km)} km`,
-    `   - ODO nhận: ${v.odoStart == null ? "…" : fmt(v.odoStart)} km`,
-    `   - ODO trả: ${v.odoEnd == null ? "…" : fmt(v.odoEnd)} km`,
+    ...etc.trips.map(t => `   - ${t.station || "(không rõ trạm)"} (${ETC.when(t.at)}): ${fmt(t.amount)}đ`),
+    `Tổng km phát sinh: ${km == null || bad ? "…" : fmtKm(km)} km`,
+    `   - ODO nhận: ${v.odoStart == null ? "…" : fmtKm(v.odoStart)} km`,
+    `   - ODO trả: ${v.odoEnd == null ? "…" : fmtKm(v.odoEnd)} km`,
     `Phí sạc: ${money(charge)}`,
     `Phí vệ sinh: ${money(v.cleaning)}`,
     ``,
@@ -145,10 +227,10 @@ function update() {
   localStorage.setItem("tinh-phi", JSON.stringify(Object.fromEntries(FIELDS.map(k => [k, $(k).value]))));
 }
 
-// Type digits only; show them grouped as "1 500 000".
+// Type digits only; show them grouped (1.500.000 for money, 12 350 for km).
 FIELDS.forEach(k => $(k).addEventListener("input", e => {
   const d = e.target.value.replace(/\D/g, "");
-  e.target.value = fmt(d === "" ? null : d);
+  e.target.value = show(k, d === "" ? null : d);
   update();
 }));
 
@@ -179,7 +261,7 @@ $("share").onclick = async () => {
 // Full-screen QR to show the customer, with the amount to pay.
 $("showqr").onclick = () => { QR.drawQR($("qrbig"), qrPayload, 10); $("qramt").textContent = $("total").textContent === "—" ? "" : $("total").textContent; $("qrview").classList.add("open"); };
 $("qrview").onclick = () => $("qrview").classList.remove("open");
-$("reset").onclick = () => { if (!confirm("Xoá hết số đã nhập?")) return; FIELDS.forEach(k => $(k).value = ""); $("cust").value = ""; localStorage.removeItem("tinh-phi-cust"); update(); $("remaining").focus(); };
+$("reset").onclick = () => { if (!confirm("Xoá hết số đã nhập?")) return; FIELDS.forEach(k => $(k).value = ""); setEtc({ trips: [], missing: [] }); $("cust").value = ""; localStorage.removeItem("tinh-phi-cust"); update(); $("remaining").focus(); };
 
 // Recent customers from "Giấy tờ khách" (same phone): choosing one fills Tiền thuê còn lại with its Tổng thanh toán còn lại.
 const recent = (() => { try { return JSON.parse(localStorage.getItem("recent")) || []; } catch { return []; } })();
@@ -194,17 +276,21 @@ function pickCustomer(id) {
   $("remaining").value = c.remaining ? fmt(+c.remaining) : "";
   update(); localStorage.setItem("tinh-phi-cust", id);
 }
-$("cust").onchange = e => { if (e.target.value) pickCustomer(e.target.value); else localStorage.removeItem("tinh-phi-cust"); };
+$("cust").onchange = e => {
+  if (etc.trips.length && e.target.value) { setEtc({ trips: [], missing: [] }); etcNote("Đã xoá danh sách ETC của khách trước."); }
+  if (e.target.value) pickCustomer(e.target.value); else localStorage.removeItem("tinh-phi-cust");
+};
 
 // Keep what was typed if the page is closed by accident.
-try { const saved = JSON.parse(localStorage.getItem("tinh-phi")) || {}; FIELDS.forEach(k => { if (saved[k]) $(k).value = saved[k]; }); } catch {}
+try { const saved = JSON.parse(localStorage.getItem("tinh-phi")) || {}; FIELDS.forEach(k => { if (saved[k]) $(k).value = show(k, saved[k].replace(/\D/g, "")); }); } catch {}
 const fromList = location.hash.match(/^#khach=([\w]+)/);
 if (fromList) {                // opened with "Tính phí ›" from the recent customers list: a fresh calculation for that customer
   history.replaceState(null, "", location.pathname);
+  setEtc({ trips: [], missing: [] });
   ["etc", "odoStart", "odoEnd", "cleaning"].forEach(k => $(k).value = "");
   pickCustomer(fromList[1]);
 } else { const last = localStorage.getItem("tinh-phi-cust"); if (last && recent.some(c => c.id === last)) $("cust").value = last; }
-update();
+renderEtc(); update(); takeInbox();
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
 </script>
 </body>

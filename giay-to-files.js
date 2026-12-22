@@ -14,7 +14,7 @@ function buildRow(v) {
   const dmy = s => { const m = (s || "").match(/(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{4})/); return m ? [p2(m[1]), p2(m[2]), m[3]] : ["", "", ""]; };
   const hm = s => { const m = (s || "").match(/(\d{1,2})\s*[:h]\s*(\d{2})?/); return m ? [p2(m[1]), p2(m[2] || 0)] : ["", ""]; };
   const dateOf = s => dmy((s || "").replace(/^\s*\d{1,2}\s*[:h]\s*\d{0,2}\s*/, ""));
-  const vnd = s => { const d = (s || "").replace(/[^\d-]/g, ""); return d ? d.replace(/\B(?=(\d{3})+(?!\d))/g, " ") : ""; };
+  const vnd = s => { const d = (s || "").replace(/[^\d-]/g, ""); return d ? d.replace(/\B(?=(\d{3})+(?!\d))/g, ".") : ""; };
   const [sd, sm, sy] = dateOf(v.start), [rd, rm, ry] = dateOf(v.end);
   const [sh, smin] = hm(v.start), [rh, rmin] = hm(v.end);
   const [cd, cm, cy] = dmy(v.idDate), [ld, lm, ly] = dmy(v.licDate);
@@ -101,13 +101,18 @@ async function buildExcel(row) {
 
 // ---------- Word contract: fill the mail-merge fields of the template (same rules as the Mac app) ----------
 const mergeName = h => h.replace(/\//g, "").replace(/ /g, "_").normalize("NFC");
+// Amounts in the contract read "990.000đ": the "VND" the template has after the field is dropped.
+const MONEY_HEADERS = ["Đơn giá", "Thành tiền", "Giữ chỗ", "Còn lại", "Phụ thu giao sớm/trả muộn", "Tổng thanh toán còn lại"];
+const MARK = "\uE000";                 // follows each filled-in amount until the paragraph is finished
+const dongSign = xml => xml.replace(/\uE000((?:(?!<\/w:p>)(?:<[^>]*>|\s))*)V((?:<(?!\/w:p>)[^>]*>)*)N((?:<(?!\/w:p>)[^>]*>)*)D/g,
+  (m, a, b, c) => "đ" + (a + b + c).replace(/(^|>)\s+(?=<|$)/g, "$1")).replace(/\uE000/g, "đ");
 async function buildContract(templateBuf, row) {
   const values = Object.fromEntries(EXCEL_HEADERS.map((h, i) => [mergeName(h), row[i] ?? ""]));
   const run = String.raw`<w:r\b[^>]*>(?:(?!</w:r>).)*?`;
   const field = new RegExp(run + String.raw`<w:fldChar w:fldCharType="begin"/>\s*</w:r>` +
     String.raw`(?<instr>(?:` + run + String.raw`<w:instrText[^>]*>[^<]*</w:instrText>\s*</w:r>)+)` +
     String.raw`(?<rest>(?:(?!fldCharType="begin").)*?)` + run + String.raw`<w:fldChar w:fldCharType="end"/>\s*</w:r>`, "gs");
-  const missing = new Set();
+  const missing = new Set(), money = new Set(MONEY_HEADERS.map(mergeName));
   const fill = (...a) => {
     const whole = a[0], g = a[a.length - 1];
     const instr = [...g.instr.matchAll(/<w:instrText[^>]*>([^<]*)<\/w:instrText>/g)].map(m => m[1]).join("");
@@ -118,7 +123,7 @@ async function buildContract(templateBuf, row) {
     const rprIn = String.raw`<w:r\b[^>]*>(<w:rPr>(?:(?!</w:r>).)*?</w:rPr>)?(?:(?!</w:r>).)*?`;
     const firstRpr = (s, tail) => { const m = s.match(new RegExp(rprIn + tail, "s")); return m ? m[1] || "" : null; };
     let rpr = firstRpr(g.rest, String.raw`<w:t\b`); if (rpr === null) rpr = firstRpr(g.instr, String.raw`<w:instrText\b`) || "";
-    return `<w:r>${rpr.replace("<w:noProof/>", "")}<w:t xml:space="preserve">${xmlEsc(values[name] ?? "")}</w:t></w:r>`;
+    return `<w:r>${rpr.replace("<w:noProof/>", "")}<w:t xml:space="preserve">${xmlEsc(values[name] ?? "")}${money.has(name) && values[name] ? MARK : ""}</w:t></w:r>`;
   };
   const days = values[mergeName("Số ngày thuê")] || "", km = values[mergeName("Giới hạn km")] || "";
   const delivery = (values[mergeName("Địa chỉ giao xe")] || "").trim();
@@ -163,6 +168,7 @@ async function buildContract(templateBuf, row) {
       if (s.includes("MERGEFIELD")) {
         fields += (s.match(/MERGEFIELD/g) || []).length;
         s = s.replace(field, fill).replace(PARA, kmSentence).replace(PARA, deliveryLine);
+        s = dongSign(s);
         f.data = s;
       } else if (f.name === "word/settings.xml") f.data = s.replace(/<w:mailMerge>.*?<\/w:mailMerge>/s, "");
     } else if (f.name === "word/_rels/settings.xml.rels") {
