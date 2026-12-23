@@ -20,18 +20,36 @@ var Cloud = (function () {
   let off = false; const COPY = new URL("__copy", location.origin + location.pathname.replace(/[^/]*$/, "")).href, OFF = "Đang ngoại tuyến, chỉ xem được";
   const keep = () => caches.open("miotan-data").then(c => c.put(COPY, new Response(JSON.stringify({ at: hm(), d: data })))).catch(() => {});
   const kept = async () => { try { const r = await (await caches.open("miotan-data")).match(COPY); return r ? await r.json() : null; } catch { return null; } };
-  const reach = async () => navigator.onLine && fetch("https://login.microsoftonline.com/favicon.ico?" + Date.now(), { mode: "no-cors", cache: "no-store", signal: AbortSignal.timeout(5000) }).then(() => true, () => false);
-  const ro = () => role === "view" || off;
-  async function goOff() {
-    const k = await kept(); if (!k) return false; data = withLoan(k.d); read = k.at; named(data); off = true; document.documentElement.classList.add("off"); page(""); await gate(); nav(true);
-    if (!$("#off")) $("#main").insertAdjacentHTML("beforebegin", `<div id="off" class="warn" role="status"><span>Không có mạng. Chỉ xem, dữ liệu lúc ${esc(read)}.</span><button class="btn" data-cloud="on">Thử lại</button></div>`); await load(); return true;
+  // Two different questions: does Microsoft answer, and is there internet at all? Any answer counts, also an error page.
+  const ping = (u, o) => fetch(u, { cache: "no-store", signal: AbortSignal.timeout(6000), ...o }).then(() => true), reach = async () => navigator.onLine && Promise.any(["https://login.microsoftonline.com/favicon.ico?", "https://graph.microsoft.com/v1.0/?"].map(u => ping(u + Date.now(), { mode: "no-cors" }))).catch(() => false);
+  const web = async () => navigator.onLine && ping(location.origin + "/?" + Date.now(), { method: "HEAD" }).catch(() => false);
+  // Why the data could not be read, in words, and whether signing in again could help.
+  async function reason(e) {
+    if (e instanceof OneDrive.SignIn) return { t: "Phiên đăng nhập Microsoft đã hết hạn", s: 1, end: 1 }; if (!navigator.onLine) return { t: "Không có mạng" };
+    const [m, w] = await Promise.all([reach(), web()]); if (!m && !w) return { t: "Không có mạng" }; if (!m) return { t: "Có mạng nhưng không kết nối được Microsoft", s: 1 };
+    return e && e.slow ? { t: "Mạng quá chậm" } : { t: "Chưa đọc được dữ liệu từ OneDrive" + (e && e.status ? ` (lỗi ${e.status})` : ""), s: 1 };
   }
+  const ro = () => role === "view" || off;
+  let why = {}, timer, trying = false, wait = 10;
+  const offBar = () => { const b = $("#off"); if (b) b.innerHTML = `<span>${esc(why.t)}. Chỉ xem, dữ liệu lúc ${esc(read)}. <small>${trying ? "Đang kết nối lại…" : why.end ? "Hãy đăng nhập lại để tiếp tục." : "Miotan sẽ tự thử lại."}</small></span><span class="offb">${why.s ? '<button class="btn" data-cloud="in">Đăng nhập lại</button>' : ""}<button class="btn" data-cloud="on" ${trying ? "disabled" : ""}>Thử lại</button></span>`; };
+  async function goOff(e) {
+    const k = await kept(); if (!k) return false; why = await reason(e); data = withLoan(k.d); read = k.at; named(data); off = true; document.documentElement.classList.add("off"); page(""); wait = 10; later(); await gate(); if (!off) return true; nav(true);
+    if (!$("#off")) $("#main").insertAdjacentHTML("beforebegin", '<div id="off" class="warn" role="status"></div>'); offBar(); await load(); return true;
+  }
+  // Offline: try again by itself, first after 10 seconds and then up to once a minute, only while the page is in view and nothing is open on it. It goes online in place, without reloading the page.
+  const later = () => { clearTimeout(timer); timer = setTimeout(async () => { if (off && !why.end && document.visibilityState === "visible" && !locked && idle()) await retry(); if (off) later(); }, wait * 1000); wait = Math.min(60, wait * 1.5); };
+  async function retry() {
+    if (!off || trying) return; trying = true; offBar();
+    try { await quick(pull()); trying = false; off = false; clearTimeout(timer); document.documentElement.classList.remove("off"); setRole(role); const b = $("#off"); if (b) b.remove(); const y = scrollY; await load(); scrollTo(0, y); checkBook(); toast("✓ Đã kết nối lại"); return true; }
+    catch (e) { why = await reason(e); trying = false; offBar(); return false; }
+  }
+  const quick = p => Promise.race([p, new Promise((_, no) => setTimeout(() => no(Object.assign(Error("Mạng quá chậm"), { slow: 1 })), 20000))]);
   const withLoan = d => { if (d && !d.loan) d.loan = []; return d; };        // files written before the loan was tracked here
   const named = d => {
     LOAN = (d.settings || {}).loan_total || 0;
     for (const l of d.ledger) if (l.category === "Giao xe") l.category = "Phí giao xe";            // its name until 22/12/2026
     if (d.settings) { d.settings.cats = [...new Set(d.settings.cats.map(c => c === "Giao xe" ? "Phí giao xe" : c))]; CATS = d.settings.cats; MONTHLY = d.settings.monthly; HELPER = d.settings.helper; } };
-  addEventListener("online", async () => { if (off && await reach()) location.reload(); });
+  addEventListener("online", () => { if (off && !locked && idle()) retry(); });
   async function pull() {
     const it = await OneDrive.info(FILE), r = await fetch(it["@microsoft.graph.downloadUrl"], { cache: "no-store" }); if (!r.ok) throw Error("Không đọc được dữ liệu");
     const d = withLoan(await r.json()); for (const t in COLS) if (!Array.isArray(d[t])) throw Error("File dữ liệu không đúng định dạng");
@@ -348,25 +366,25 @@ var Cloud = (function () {
   async function start() {
     if (navigator.serviceWorker) navigator.serviceWorker.register("../sw.js").catch(() => {});
     page(WAIT); if (!navigator.onLine && await goOff()) return;
-    let ok; try { ok = await OneDrive.start(); } catch (e) { if (!(e instanceof OneDrive.SignIn) && await goOff()) return; return login(e.message); } if (!ok) return !(await reach()) && await goOff() ? undefined : login();
+    let ok; try { ok = await OneDrive.start(); } catch (e) { if (!(e instanceof OneDrive.SignIn) && await goOff(e)) return; return login(e.message); } if (!ok) return !(await reach()) && await goOff() ? undefined : login();
     let tried = false; try { tried = !!sessionStorage.getItem("miotan-quiet"); sessionStorage.removeItem("miotan-quiet"); } catch {}
-    if (OneDrive.age() > 8 && !tried) { if (!(await reach()) && await goOff()) return; try { sessionStorage.setItem("miotan-quiet", "1"); return await OneDrive.signIn(true); } catch {} }
+    if (OneDrive.age() > 8 && !tried && await reach()) { try { sessionStorage.setItem("miotan-quiet", "1"); return await OneDrive.signIn(true); } catch {} }
     await open1();
   }
   async function open1() {
-    try { await Promise.race([pull(), new Promise((_, no) => setTimeout(() => no(Error("Mạng quá chậm")), 20000))]); page(""); await gate(); nav(true); await load(); checkBook(); } catch (e) {
-      if (e instanceof OneDrive.SignIn) return login("Phiên đăng nhập đã hết hạn."); if (e.status === 404) return setup(); if (!e.status && await goOff()) return;
+    try { await quick(pull()); page(""); await gate(); nav(true); await load(); checkBook(); } catch (e) {
+      if (e instanceof OneDrive.SignIn) return login("Phiên đăng nhập đã hết hạn."); if (e.status === 404) return setup(); if ((!e.status || e.status >= 500 || e.status === 429) && await goOff(e)) return;
       page(`<div class="warn">Không mở được dữ liệu: ${esc(e.message)}</div><button class="btn p" id="again">Thử lại</button>`); $("#again").onclick = () => { page(WAIT); open1(); };
     }
   }
   const idle = () => !document.querySelector("dialog[open]") && !UP.some(u => !u.error);
   document.addEventListener("visibilitychange", async () => {        // back in the app: show what another device may have changed
-    if (document.visibilityState !== "visible") { away = Date.now(); return; } if (!data) return; if (off && await reach()) return location.reload();
+    if (document.visibilityState !== "visible") { away = Date.now(); return; } if (!data) return; if (off && !locked && idle()) return void retry();
     if (codes() && !locked && away && Date.now() - away > 5 * 60000) { setRole2(); await gate(); draw(); } if (!off && !locked) probe(); if (off || locked || !idle()) return; if (OneDrive.age() > 20) return location.reload();
     try { const it = await OneDrive.info(FILE); if (it.cTag !== tag && idle()) { await chain.catch(() => {}); await pull(); if (idle()) { const y = scrollY; await load(); scrollTo(0, y); } } } catch {}
   });
   const foot = () => off ? `<p class="mut" style="margin-top:26px">Dữ liệu lưu trên máy này lúc ${read}. ${codes() ? '<button class="btn" data-cloud="lock">Khoá</button>' : ""}</p>` : `<p class="mut" style="margin-top:26px">Dữ liệu trong OneDrive, cập nhật lúc ${read}. <button class="btn" data-cloud="again">Làm mới</button> ${codes() ? '<button class="btn" data-cloud="lock">Khoá</button> ' : ""}<button class="btn" data-cloud="backup">Khôi phục</button> <button class="btn" data-cloud="out">Đăng xuất</button></p>`;
-  document.addEventListener("click", async e => { const b = e.target.closest("[data-cloud]"); if (!b) return; if (b.dataset.cloud === "on") { b.disabled = true; if (await reach()) return location.reload(); b.disabled = false; return toast("Vẫn chưa có mạng"); } if (b.dataset.cloud === "backup") return restoreForm(); if (b.dataset.cloud === "lock") { setRole2(); await gate(); return draw(); } if (b.dataset.cloud === "out") { if (!await ask("Đăng xuất Miotan trên máy này? Dữ liệu vẫn còn trong OneDrive.")) return; OneDrive.signOut(); caches.delete("miotan-data"); setRole(""); data = null; return login(); } b.disabled = true; try { await pull(); await load(); toast("✓ Đã làm mới"); } catch (x) { toast("Lỗi: " + x.message); b.disabled = false; } });
+  document.addEventListener("click", async e => { const b = e.target.closest("[data-cloud]"); if (!b) return; if (b.dataset.cloud === "on") { if (!await retry() && off) toast(why.t); return; } if (b.dataset.cloud === "in") { if (await reach()) return OneDrive.signIn(); return toast("Chưa kết nối được trang đăng nhập Microsoft"); } if (b.dataset.cloud === "backup") return restoreForm(); if (b.dataset.cloud === "lock") { setRole2(); await gate(); return draw(); } if (b.dataset.cloud === "out") { if (!await ask("Đăng xuất Miotan trên máy này? Dữ liệu vẫn còn trong OneDrive.")) return; OneDrive.signOut(); caches.delete("miotan-data"); setRole(""); data = null; return login(); } b.disabled = true; try { await pull(); await load(); toast("✓ Đã làm mới"); } catch (x) { toast("Lỗi: " + x.message); b.disabled = false; } });
 
   // ---- first run: copy everything over from the folder made on the Mac. The data file goes last, so a stopped copy can simply be started again.
   function setup() {
