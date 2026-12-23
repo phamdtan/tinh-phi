@@ -78,7 +78,7 @@ var Cloud = (function () {
       d.oncancel = e => e.preventDefault(); d.onclose = () => { if (d.isConnected) d.showModal(); }; d.showModal();
     });
   }
-  const LOCKED = '[data-cloud="backup"],[data-calok],[data-tidy],[data-do="newtrip"],[data-do="spend"],[data-do="earn"],[data-do="audit"],[data-do="loan"],[data-do="loantotal"],[data-do="newperson"],[data-edit],[data-step],[data-monthly],[data-act],[data-retry],[data-drop],[data-del],.pick,#view [data-r],#dlg footer .btn.p';
+  const LOCKED = '[data-cloud="backup"],[data-cloud="copy"],[data-calok],[data-tidy],[data-do="newtrip"],[data-do="spend"],[data-do="earn"],[data-do="audit"],[data-do="loan"],[data-do="loantotal"],[data-do="newperson"],[data-edit],[data-step],[data-monthly],[data-act],[data-retry],[data-drop],[data-del],.pick,#view [data-r],#dlg footer .btn.p';
   addEventListener("click", e => { if (ro() && e.target.closest(LOCKED)) { e.preventDefault(); e.stopImmediatePropagation(); toast(off ? OFF : VIEW); } else if (off && e.target.closest("[data-media]")) { e.preventDefault(); e.stopImmediatePropagation(); toast("Ảnh, video và hợp đồng cần có mạng"); } }, true);
   // Apply one change to the newest copy. If another device saved in between, take its copy and apply the change again.
   const change = fn => off ? Promise.reject(Error(OFF)) : role !== "full" ? Promise.reject(Error(VIEW)) : chain = chain.catch(() => {}).then(async () => {
@@ -377,14 +377,63 @@ var Cloud = (function () {
       page(`<div class="warn">Không mở được dữ liệu: ${esc(e.message)}</div><button class="btn p" id="again">Thử lại</button>`); $("#again").onclick = () => { page(WAIT); open1(); };
     }
   }
-  const idle = () => !document.querySelector("dialog[open]") && !UP.some(u => !u.error);
+  const idle = () => !(copy && !copy.end) && !document.querySelector("dialog[open]") && !UP.some(u => !u.error);
   document.addEventListener("visibilitychange", async () => {        // back in the app: show what another device may have changed
     if (document.visibilityState !== "visible") { away = Date.now(); return; } if (!data) return; if (off && !locked && idle()) return void retry();
     if (codes() && !locked && away && Date.now() - away > 5 * 60000) { setRole2(); await gate(); draw(); } if (!off && !locked) probe(); if (off || locked || !idle()) return; if (OneDrive.age() > 20) return location.reload();
     try { const it = await OneDrive.info(FILE); if (it.cTag !== tag && idle()) { await chain.catch(() => {}); await pull(); if (idle()) { const y = scrollY; await load(); scrollTo(0, y); } } } catch {}
   });
-  const foot = () => off ? `<p class="mut" style="margin-top:26px">Dữ liệu lưu trên máy này lúc ${read}. ${codes() ? '<button class="btn" data-cloud="lock">Khoá</button>' : ""}</p>` : `<p class="mut" style="margin-top:26px">Dữ liệu trong OneDrive, cập nhật lúc ${read}. <button class="btn" data-cloud="again">Làm mới</button> ${codes() ? '<button class="btn" data-cloud="lock">Khoá</button> ' : ""}<button class="btn" data-cloud="backup">Khôi phục</button> <button class="btn" data-cloud="out">Đăng xuất</button></p>`;
-  document.addEventListener("click", async e => { const b = e.target.closest("[data-cloud]"); if (!b) return; if (b.dataset.cloud === "on") { if (!await retry() && off) toast(why.t); return; } if (b.dataset.cloud === "in") { if (await reach()) return OneDrive.signIn(); return toast("Chưa kết nối được trang đăng nhập Microsoft"); } if (b.dataset.cloud === "backup") return restoreForm(); if (b.dataset.cloud === "lock") { setRole2(); await gate(); return draw(); } if (b.dataset.cloud === "out") { if (!await ask("Đăng xuất Miotan trên máy này? Dữ liệu vẫn còn trong OneDrive.")) return; OneDrive.signOut(); caches.delete("miotan-data"); setRole(""); data = null; return login(); } b.disabled = true; try { await pull(); await load(); toast("✓ Đã làm mới"); } catch (x) { toast("Lỗi: " + x.message); b.disabled = false; } });
+  // ---- a full copy on this Mac, outside OneDrive. Chrome and Edge can write into a folder the user picks once; only new or changed files are fetched, and nothing in that folder is ever deleted.
+  const COPYDIR = "Miotan sao luu", canCopy = () => !!window.showDirectoryPicker; let copy = null;
+  const kv = (m, f) => new Promise((ok, no) => { const r = indexedDB.open("miotan-copy", 1); r.onupgradeneeded = () => r.result.createObjectStore("kv"); r.onerror = () => no(r.error); r.onsuccess = () => { const t = r.result.transaction("kv", m), q = f(t.objectStore("kv")); t.oncomplete = () => { r.result.close(); ok(q.result); }; t.onerror = () => no(t.error); }; });
+  // Asked for from the last 3 days of a month until it is done, also when that is only in the next month.
+  function copyDue() {
+    const [y, m, d] = stamp().slice(0, 10).split("-").map(Number), from = (y, m) => new Date(Date.UTC(y, m, -2)).toISOString().slice(0, 10), now = from(y, m), w = stamp().slice(0, 10) >= now ? now : from(y, m - 1), last = (data.settings || {}).copied_at || "";
+    return last.slice(0, 10) < w ? { last } : null;
+  }
+  const lastCopy = () => { const s = (data && data.settings || {}).copied_at; return s ? `lần cuối ${s.slice(8, 10)}/${s.slice(5, 7)}/${s.slice(0, 4)}` : "chưa có bản nào"; };
+  const copyNote = () => { if (off || role !== "full" || copy && !copy.end || !copyDue()) return ""; return `<div class="warn" id="copydue"><b>Đến lúc sao lưu về máy Mac</b> (${lastCopy()}). ${canCopy() ? 'Chép dữ liệu, ảnh, video và hợp đồng vào Limo Mac.<div class="links"><button class="btn p" data-cloud="copy">Sao lưu về Limo Mac</button></div>' : "Hãy mở Miotan bằng Chrome hoặc Edge trên máy Mac để sao lưu."}</div>`; };
+  const copyBar = () => { let b = $("#copybar"); if (!copy) { if (b) b.remove(); return; } if (!b) { $("#main").insertAdjacentHTML("beforebegin", '<div id="copybar" class="note" role="status"></div>'); b = $("#copybar"); }
+    b.innerHTML = `<span>${esc(copy.text)}${copy.end || !copy.all ? "" : `<progress max="${copy.all}" value="${copy.done}"></progress>`}</span><button class="btn" data-cloud="${copy.end ? "copyclose" : "copystop"}">${copy.end ? "Đóng" : "Dừng"}</button>`; };
+  const copySay = (text, x) => { Object.assign(copy, { text }, x); copyBar(); }, mb = n => n >= 1e9 ? (n / 1e9).toFixed(1).replace(".", ",") + " GB" : Math.max(1, Math.round(n / 1e6)) + " MB";
+  async function copyDir() {
+    let h = await kv("readonly", s => s.get("dir")).catch(() => null);
+    if (h) try { if (await h.requestPermission({ mode: "readwrite" }) !== "granted") return null; await h.keys().next(); return h; } catch (e) { if (e.name !== "NotFoundError") throw e; }      // moved or deleted: ask again
+    if (!await ask("Ở cửa sổ tiếp theo, chọn thư mục Limo Mac (trong Documents) rồi cho phép Miotan ghi vào đó.\n\nMiotan sẽ nhớ thư mục này cho lần sau.", "Chọn thư mục")) return null;
+    try { h = await window.showDirectoryPicker({ id: "miotan", mode: "readwrite", startIn: "documents" }); } catch (e) { if (e.name === "AbortError") return null; throw e; }
+    if (h.name !== "Limo Mac" && h.name !== COPYDIR && !await ask(`Bạn đã chọn thư mục "${h.name}", không phải Limo Mac. Vẫn sao lưu vào đây?`, "Sao lưu vào đây")) return null;
+    await kv("readwrite", s => s.put(h, "dir")).catch(() => {}); return h;
+  }
+  async function copyAll() {
+    if (off) return toast(OFF); if (role !== "full") return toast(VIEW); if (!canCopy()) return toast("Hãy mở Miotan bằng Chrome hoặc Edge trên máy Mac"); if (copy && !copy.end) return;
+    let top; try { top = await copyDir(); } catch (e) { return toast("Không mở được thư mục: " + e.message); } if (!top) return;
+    const me = copy = { text: "Đang xem có gì mới…", done: 0, all: 0 }; copyBar(); const due = $("#copydue"); if (due) due.remove(); const bad = []; let got = 0;
+    try {
+      const root = top.name === COPYDIR ? top : await top.getDirectoryHandle(COPYDIR, { create: true }), todo = [], began = stamp(); let total = 0;
+      const walk = async (path, dir) => { for (const it of await OneDrive.list(path)) { if (me.stop) return; const p = path ? path + "/" + it.name : it.name;
+        if (it.folder) { if (p !== TRASH) await walk(p, await dir.getDirectoryHandle(it.name, { create: true })); continue; }
+        total++; let f = null; try { f = await (await dir.getFileHandle(it.name)).getFile(); } catch (e) { if (e.name !== "NotFoundError") throw e; }
+        if (!f || f.size !== it.size || f.lastModified < Date.parse(it.lastModifiedDateTime)) todo.push({ it, dir, p }); } };
+      await walk("", root); const size = todo.reduce((n, x) => n + x.it.size, 0); me.all = size; let from = 0;
+      const show = () => copySay(`Đang sao lưu ${from}/${todo.length} file mới, ${mb(me.done)} / ${mb(size)}. Giữ trang này mở.`);
+      const one = async x => { for (let i = 0; ; i++) { let sent = 0, w; try {
+          const it = i ? await OneDrive.item(x.it.id) : x.it, r = await fetch(it["@microsoft.graph.downloadUrl"] || (await OneDrive.item(it.id))["@microsoft.graph.downloadUrl"], { cache: "no-store" }); if (!r.ok || !r.body) throw Error("Lỗi tải " + r.status);
+          w = await (await x.dir.getFileHandle(it.name, { create: true })).createWritable(); const rd = r.body.getReader();
+          for (;;) { const { done, value } = await rd.read(); if (done) break; if (me.stop) { rd.cancel().catch(() => {}); throw Object.assign(Error("stop"), { stop: 1 }); } await w.write(value); sent += value.length; me.done += value.length; if (!me.t || Date.now() - me.t > 300) { me.t = Date.now(); show(); } }
+          if (sent !== it.size) throw Error("File chưa đủ"); await w.close(); got++; return;
+        } catch (e) { me.done -= sent; if (w) await w.abort().catch(() => {}); if (e.stop || e.name === "QuotaExceededError" || e.name === "NotAllowedError") throw e; if (i >= 2) { bad.push(x.p); return; } await new Promise(r => setTimeout(r, 1000 * (i + 1))); } } };
+      if (todo.length) show(); const stopAll = e => { me.stop = me.stop || 1; throw e; };
+      await Promise.all([0, 1, 2].map(async () => { while (from < todo.length && !me.stop) { const x = todo[from++]; show(); await one(x).catch(stopAll); } }));
+      if (me.stop) throw Object.assign(Error("stop"), { stop: 1 });
+      if (bad.length) { copySay(`Còn ${bad.length} file chưa chép được, ví dụ ${bad[0].split("/").pop()}. Bấm Sao lưu lần nữa để chép tiếp.`, { end: 1 }); return draw(); }
+      while (role !== "full" || off) await new Promise(r => setTimeout(r, 1500));         // the screen was locked meanwhile: note it once it is open again
+      await change(d => { d.settings = { ...d.settings, copied_at: began }; return { ok: true }; });
+      copySay(`✓ Đã sao lưu vào ${top.name === COPYDIR ? "" : top.name + "/"}${COPYDIR}: ${total} file, trong đó ${got} file mới.`, { end: 1 }); draw();
+    } catch (e) { copySay(e.stop ? `Đã dừng, đã chép ${got} file. Lần sau Miotan chép tiếp phần còn lại.` : e.name === "QuotaExceededError" ? "Máy Mac không đủ chỗ trống." : e.name === "NotAllowedError" ? "Miotan không được phép ghi vào thư mục này." : e instanceof OneDrive.SignIn ? "Phiên đăng nhập Microsoft đã hết hạn. Hãy tải lại trang rồi sao lưu lại." : "Sao lưu chưa xong: " + e.message, { end: 1 }); draw(); }
+  }
+  addEventListener("beforeunload", e => { if (copy && !copy.end) e.preventDefault(); });
+  const foot = () => off ? `<p class="mut" style="margin-top:26px">Dữ liệu lưu trên máy này lúc ${read}. ${codes() ? '<button class="btn" data-cloud="lock">Khoá</button>' : ""}</p>` : `<p class="mut" style="margin-top:26px">Dữ liệu trong OneDrive, cập nhật lúc ${read}. <button class="btn" data-cloud="again">Làm mới</button> ${codes() ? '<button class="btn" data-cloud="lock">Khoá</button> ' : ""}<button class="btn" data-cloud="backup">Khôi phục</button> ${canCopy() ? `<button class="btn" data-cloud="copy" title="${lastCopy()}">Sao lưu về máy</button> ` : ""}<button class="btn" data-cloud="out">Đăng xuất</button></p>`;
+  document.addEventListener("click", async e => { const b = e.target.closest("[data-cloud]"); if (!b) return; if (b.dataset.cloud === "on") { if (!await retry() && off) toast(why.t); return; } if (b.dataset.cloud === "in") { if (await reach()) return OneDrive.signIn(); return toast("Chưa kết nối được trang đăng nhập Microsoft"); } if (b.dataset.cloud === "copy") return copyAll(); if (b.dataset.cloud === "copystop") { copy.stop = 1; b.disabled = true; return; } if (b.dataset.cloud === "copyclose") { copy = null; return copyBar(); } if (b.dataset.cloud === "backup") return restoreForm(); if (b.dataset.cloud === "lock") { setRole2(); await gate(); return draw(); } if (b.dataset.cloud === "out") { if (!await ask("Đăng xuất Miotan trên máy này? Dữ liệu vẫn còn trong OneDrive.")) return; OneDrive.signOut(); caches.delete("miotan-data"); setRole(""); data = null; return login(); } b.disabled = true; try { await pull(); await load(); toast("✓ Đã làm mới"); } catch (x) { toast("Lỗi: " + x.message); b.disabled = false; } });
 
   // ---- first run: copy everything over from the folder made on the Mac. The data file goes last, so a stopped copy can simply be started again.
   function setup() {
@@ -441,5 +490,5 @@ var Cloud = (function () {
     if (path === "/api/delete") return remove(b.table, b.id, b.undo);
     throw Error("Chức năng này chỉ có trên máy Mac");
   }
-  return { check, tidy, gone, api, backups, peek, restore, send, src, docButtons, act, texts, start, foot, bookLine, loanLine, viewOnly: ro };
+  return { check, tidy, gone, api, backups, peek, restore, send, src, docButtons, act, texts, start, foot, copyNote, bookLine, loanLine, viewOnly: ro };
 })();
