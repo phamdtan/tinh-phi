@@ -43,7 +43,15 @@ function buildSvg() {
   svg.replaceChildren(); P = { free: mk("path", { style: "fill:var(--good);opacity:.17" }), l: layers.map(l => mk("path", { style: `fill:${l.fill}` })) };
   P.over = mk("path", { style: "fill:var(--bad);opacity:.55" }); P.inc = mk("path", { style: "fill:none;stroke:var(--good);stroke-width:2" });
   P.a = mk("rect", { y: 0, style: "fill:var(--bg);opacity:.5" }); P.b = mk("rect", { y: 0, style: "fill:var(--bg);opacity:.5" });
-  P.names = layers.map(l => { const t = mk("text", { class: "in" }); t.textContent = l.name; return t; }); P.ft = mk("text", { class: "free" }); P.ft.textContent = "Còn lại"; P.ticks = ms.map(m => { const t = mk("text", { "text-anchor": "middle" }); return t; }); P.later = mk("text"); P.later.textContent = "Sắp tới, chưa có chi thẻ và ví";
+  P.names = layers.map(l => { const t = mk("text", { class: "in" }); t.textContent = l.name; return t; }); P.sums = layers.map(() => mk("text", { class: "in", "text-anchor": "end" })); P.fs = mk("text", { class: "free", "text-anchor": "end" }); P.ft = mk("text", { class: "free" }); P.ft.textContent = "Còn lại"; P.ticks = ms.map(m => { const t = mk("text", { "text-anchor": "middle" }); return t; }); P.later = mk("text"); P.later.textContent = "Sắp tới, chưa có chi thẻ và ví";
+}
+// Phone: the chosen month takes 40% of the width, so names and amounts fit inside it.
+const extraOf = W => W > 640 ? 3.6 : Math.max(5, (.4 * ms.length - 1) / .6);
+// Name on the left, amount on the right (phone only); a long name is cut to the room there is.
+function label(t, a, name, v, x0, x1, y, show, wide) {
+  t.style.display = show ? "" : "none"; a.style.display = show && !wide ? "" : "none"; if (!show) return; let s = name; t.setAttribute("x", x0 + (wide ? 20 : 9)); t.setAttribute("y", y);
+  if (!wide) { const n = v < 0 ? "−" + k(v) : k(v); if (a.textContent !== n) a.textContent = n; a.setAttribute("x", x1 - 9); a.setAttribute("y", y); if (!t._w) { t.textContent = name; t._w = t.getComputedTextLength(); } const room = x1 - x0 - 26 - n.length * 7.6; if (t._w > room) s = name.slice(0, Math.max(1, Math.floor(name.length * room / t._w) - 1)).trim() + "…"; }
+  if (t.textContent !== s) t.textContent = s;
 }
 function edges(W, extra) { const n = ms.length, u = W / (n + extra), x = [0]; for (let i = 0; i < n; i++) x.push(x[i] + u * (1 + extra * Math.max(0, 1 - Math.abs(i - pos.v)))); const f = W / x[n]; return x.map(v => v * f); }
 function line(x, y, back) { // flat inside a month, a soft slope between two months
@@ -53,14 +61,14 @@ function line(x, y, back) { // flat inside a month, a soft slope between two mon
   return d;
 }
 function paint() {
-  const W = svg.clientWidth, H = svg.clientHeight; if (!W || !vals) return; const wide = W > 640, n = ms.length, x = edges(W, wide ? 3.6 : 5), base = H - 30, top = 24, y = v => base - v / vals.max * (base - top), band = (a, b) => line(x, a) + line(x, b, true) + "Z", s = Math.round(pos.v), w = x[s + 1] - x[s];
+  const W = svg.clientWidth, H = svg.clientHeight; if (!W || !vals) return; const wide = W > 640, n = ms.length, x = edges(W, extraOf(W)), base = H - 30, top = 24, y = v => base - v / vals.max * (base - top), band = (a, b) => line(x, a) + line(x, b, true) + "Z", s = Math.round(pos.v), w = x[s + 1] - x[s];
   let low = Array(n).fill(0);
-  layers.forEach((l, j) => { const h = vals.h[j], up = low.map((v, i) => v + h[i]), yl = low.map(y), yu = up.map((v, i) => { const t = y(v); return t + Math.min(1.6, (yl[i] - t) * .3); }); P.l[j].setAttribute("d", band(yu, yl)); const mid = (yu[s] + yl[s]) / 2, t = P.names[j]; t.style.display = wide && yl[s] - yu[s] > 17 && w > 130 ? "" : "none"; t.setAttribute("x", x[s] + 20); t.setAttribute("y", mid + 5); low = up; });
+  layers.forEach((l, j) => { const h = vals.h[j], up = low.map((v, i) => v + h[i]), yl = low.map(y), yu = up.map((v, i) => { const t = y(v); return t + Math.min(1.6, (yl[i] - t) * .3); }); P.l[j].setAttribute("d", band(yu, yl)); label(P.names[j], P.sums[j], l.name, -h[s], x[s], x[s + 1], (yu[s] + yl[s]) / 2 + (wide ? 5 : 4.5), yl[s] - yu[s] > (wide ? 17 : 14) && w > (wide ? 130 : W * .33), wide); low = up; });
   const inc = vals.inc, hi = low.map((v, i) => Math.max(v, inc[i])), lo = low.map((v, i) => Math.min(v, inc[i]));
   P.free.setAttribute("d", band(hi.map(y), low.map(y))); P.over.setAttribute("d", band(low.map(y), lo.map(y))); P.inc.setAttribute("d", line(x, inc.map(y)));
   P.a.setAttribute("width", Math.max(0, x[s])); P.a.setAttribute("height", base); P.b.setAttribute("x", x[s + 1]); P.b.setAttribute("width", Math.max(0, W - x[s + 1])); P.b.setAttribute("height", base);
-  const room = y(low[s]) - y(inc[s]); P.ft.style.display = wide && room > 26 ? "" : "none"; P.ft.setAttribute("x", x[s] + 20); P.ft.setAttribute("y", y(inc[s]) + room / 2 + 5);
-  const every = wide ? 1 : 3; let last = -99; P.ticks.forEach((t, i) => { const c = (x[i] + x[i + 1]) / 2, on = i === s, m = ms[i], jan = m.endsWith("-01"); t.setAttribute("class", on ? "sel" : ""); t.textContent = on ? (wide ? Mo(m) : mm(m)) : jan && wide ? mm(m) : +m.slice(5); const far = Math.abs(c - (x[s] + x[s + 1]) / 2); t.style.display = on || (far > w / 2 + (wide ? 14 : 12) && (wide || c - last > 24)) ? "" : "none"; if (t.style.display === "" ) last = c; t.setAttribute("x", Math.min(W - (on ? 30 : 8), Math.max(on ? 30 : 8, c))); t.setAttribute("y", H - 8); });
+  const room = y(low[s]) - y(inc[s]); label(P.ft, P.fs, "Còn lại", inc[s] - low[s], x[s], x[s + 1], y(inc[s]) + room / 2 + 5, room > (wide ? 26 : 18) && (wide || w > W * .33), wide);
+  const every = wide ? 1 : 3; let last = -99; P.ticks.forEach((t, i) => { const c = (x[i] + x[i + 1]) / 2, on = i === s, m = ms[i], jan = m.endsWith("-01"); t.setAttribute("class", on ? "sel" : ""); t.textContent = on ? (wide ? Mo(m) : mm(m)) : jan && wide ? mm(m) : +m.slice(5); const far = Math.abs(c - (x[s] + x[s + 1]) / 2); t.style.display = on || (far > w / 2 + (wide ? 14 : 12) && (wide || c - last > 24)) ? "" : "none"; if (t.style.display === "" ) last = c; t.setAttribute("x", Math.min(W - (on ? 30 : 11), Math.max(on ? 30 : 11, c))); t.setAttribute("y", H - 8); });
   const ic = ms.indexOf(cur) + 1; P.later.style.display = wide && s < ic && y(low[ic]) - y(inc[ic]) > 34 ? "" : "none"; P.later.setAttribute("x", x[ic] + 8); P.later.setAttribute("y", y(inc[Math.min(ic, n - 1)]) + 20);
 }
 let mix; function morph(sec = .7) { // move every layer from where it is now to the new numbers
@@ -123,7 +131,7 @@ const stage = $("#lt-stage"); let drag = null;
 const at = e => { const r = stage.getBoundingClientRect(); return (e.clientX - r.left) / r.width * ms.length - .5; };
 stage.addEventListener("pointerdown", e => { if (e.button) return; stop(); glide?.kill(); drag = { x: e.clientX, on: false }; stage.setPointerCapture(e.pointerId); });
 stage.addEventListener("pointermove", e => { if (!drag) return; if (!drag.on && Math.abs(e.clientX - drag.x) < 5) return; if (!drag.on) { drag.on = true; drag.o = { v: pos.v }; drag.to = gsap.quickTo(drag.o, "v", { duration: T(.22) || .001, ease: "power3.out", onUpdate: () => drag?.on && setPos(drag.o.v) }); } drag.to(at(e)); });
-const drop = e => { if (!drag) return; const d = drag; drag = null; if (d.on) { gsap.killTweensOf(d.o); return go(Math.round(gsap.utils.clamp(0, ms.length - 1, e.type === "pointercancel" ? pos.v : at(e)))); } if (e.type === "pointercancel") return go(Math.round(pos.v)); const r = stage.getBoundingClientRect(), x = edges(r.width, r.width > 640 ? 3.6 : 5), i = x.findIndex((v, j) => j && e.clientX - r.left < v) - 1; go(i < 0 ? ms.length - 1 : i); };
+const drop = e => { if (!drag) return; const d = drag; drag = null; if (d.on) { gsap.killTweensOf(d.o); return go(Math.round(gsap.utils.clamp(0, ms.length - 1, e.type === "pointercancel" ? pos.v : at(e)))); } if (e.type === "pointercancel") return go(Math.round(pos.v)); const r = stage.getBoundingClientRect(), x = edges(r.width, extraOf(r.width)), i = x.findIndex((v, j) => j && e.clientX - r.left < v) - 1; go(i < 0 ? ms.length - 1 : i); };
 stage.addEventListener("pointerup", drop); stage.addEventListener("pointercancel", drop);
 stage.addEventListener("keydown", e => { const i = Math.round(pos.v), t = { ArrowRight: i + 1, ArrowUp: i + 1, ArrowLeft: i - 1, ArrowDown: i - 1, Home: 0, End: ms.length - 1, PageUp: i + 3, PageDown: i - 3 }[e.key]; if (t == null) return; e.preventDefault(); e.stopPropagation(); go(t, .3); });
 $("#lt-prev").onclick = () => go(ms.indexOf(sm) - 1); $("#lt-next").onclick = () => go(ms.indexOf(sm) + 1); $("#lt-now").onclick = () => go(ms.indexOf(cur), .8); $("#lt-play").onclick = play;
@@ -135,12 +143,14 @@ $("#lt-price").oninput = e => { stop(); buy.price = +e.target.value; refresh(.35
 // Called by the app after every change. Opens on the month the app is on, and replays the entrance only when the layers themselves changed.
 function draw(d, m) {
   cur = C.today().slice(0, 7); S = d; made = null; if (off && !S.plans.some(p => p.id === off.id && p.items.filter(x => !x.paid && x.due.slice(0, 7) > off.m).length)) off = null;
-  const first = [...S.lines.map(l => l.month), cur].reduce((a, b) => b < a ? b : a), five = C.addM(cur, -5), from = [m < five ? m : five, first].reduce((a, b) => b > a ? b : a); setLayers(); const s = from + layers.map(l => l.id + l.name + l.fill).join();
+  const first = [...S.lines.map(l => l.month), cur].reduce((a, b) => b < a ? b : a), back = C.addM(cur, -18), from = [m < back ? m : back, first].reduce((a, b) => b > a ? b : a); setLayers(); const s = from + layers.map(l => l.id + l.name + l.fill).join();
   if (s !== sig) { stop(); glide?.kill(); mix?.kill(); sig = s; start = from; ms = null; vals = null; rowEl.clear(); months(); buildSvg(); }
   else months();
   if (!playing) { glide?.kill(); const i = m < ms[0] ? 0 : m > ms.at(-1) ? ms.length - 1 : ms.indexOf(m); pos.v = i; sm = ms[i]; } morph(.6); tell(false); ends(); trial();
 }
-new ResizeObserver(paint).observe(stage); return { draw, stop };
+// Phone: the picture is tall at first and gets shorter while the list scrolls up under it, so the effect of a trial stays in view.
+const page = $("#light"); function fit() { let h = ""; if (innerWidth <= 760 && getComputedStyle(stage).position === "sticky") { const past = page.getBoundingClientRect().top + parseFloat(getComputedStyle(page).paddingTop) - $("#lt-head").getBoundingClientRect().bottom; if (past > 0) h = Math.max(236, stage.clientHeight - past) + "px"; } stage.classList.toggle("up", !!h); if (svg.style.height !== h) { svg.style.height = h; return true; } }
+page.addEventListener("scroll", () => fit() && paint(), { passive: true }); new ResizeObserver(() => { fit(); paint(); }).observe(stage); return { draw, stop };
 })();
 window.Light = { draw() { if (tab !== "light") return LightView.stop(); LightView.draw(S, sm); } };
 if (S) Light.draw();
