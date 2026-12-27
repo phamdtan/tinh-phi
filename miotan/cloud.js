@@ -276,32 +276,63 @@ var Cloud = (function () {
   }
   const firstName = n => { const w = String(n || "").trim().split(/\s+/).pop().toLocaleLowerCase("vi"); return w.charAt(0).toLocaleUpperCase("vi") + w.slice(1); };
   const SELF = { anh: "em", "chị": "em", "chú": "con", "cô": "con" };
-  function notesText(id, you) { // you: anh, chị, chú, cô, or "" to use the customer's first name
-    const t = row(data, "trips", id), p = row(data, "customers", t.customer_id) || {}, name = firstName(p.name), y = you || name, me = SELF[you] || "mình";
-    return `Chào ${you ? `${you} ${name}`.trim() : name}, một số thông tin ${y} cần lưu ý như sau:
-- Nhận xe: ${t.start ? when(t.start, t.start_time) : "…"}; Trả xe: ${t.end ? when(t.end, t.end_time) : "…"}
-- Giới hạn: ${t.days ? dots(Calc.KM_DAY * t.days) : "…"} km cho ${t.days || "…"} ngày
-- xe ${me} khi bàn giao cho ${y} sẽ có pin trên 90%
-- phí sạc ${me} tính là ${Calc.RATE}đ/km, ví dụ tổng quãng đường ${y} đi là 100km, phí sạc là ${Calc.RATE} x 100 = ${dots(Calc.RATE * 100)}đ
-- ${y} cố gắng giúp ${me} sạc đầy mỗi lần sạc
+  // The message is a template the user can edit; it is kept in settings.notes of the data file (empty = NOTES, the original text).
+  const NOTES = `Chào {tên khách}, một số thông tin {khách} cần lưu ý như sau:
+- Nhận xe: {nhận xe}; Trả xe: {trả xe}
+- Giới hạn: {giới hạn km} km cho {số ngày} ngày
+- xe {mình} khi bàn giao cho {khách} sẽ có pin trên 90%
+- phí sạc {mình} tính là {phí sạc}đ/km, ví dụ tổng quãng đường {khách} đi là 100km, phí sạc là {phí sạc} x 100 = {phí sạc 100km}đ
+- {khách} cố gắng giúp {mình} sạc đầy mỗi lần sạc
 - không để xe dưới 10% pin
-- lúc trả xe ${y} không cần sạc lại pin
-- xe bẩn ${me} xin phép phụ thu từ 90k (rửa xe) đến 120k (rửa xe + hút bụi) tuỳ tình trạng lúc nhận
-- nếu ${y} chưa dùng qua xe điện có thể báo đến sớm hơn để ${me} hướng dẫn ạ
+- lúc trả xe {khách} không cần sạc lại pin
+- xe bẩn {mình} xin phép phụ thu từ 90k (rửa xe) đến 120k (rửa xe + hút bụi) tuỳ tình trạng lúc nhận
+- nếu {khách} chưa dùng qua xe điện có thể báo đến sớm hơn để {mình} hướng dẫn ạ
 - xe từ 100% pin có thể đi ~ 350km là còn 20% pin. tuỳ vào sử dụng điều hoà, loại đường đi cũng như cách chạy xe có thể chênh lệch nhẹ.
-- ${y} có thể sử dụng app “Trạm Sạc EV” hoặc web https://tramev.vn/ban-do-tram-sac để tìm trạm sạc cũng như lên kế hoạch di chuyển
-- ${y} gặp khó khăn khi tìm trạm sạc có thể liên hệ ${me} để được giúp đỡ`;
+- {khách} có thể sử dụng app “Trạm Sạc EV” hoặc web https://tramev.vn/ban-do-tram-sac để tìm trạm sạc cũng như lên kế hoạch di chuyển
+- {khách} gặp khó khăn khi tìm trạm sạc có thể liên hệ {mình} để được giúp đỡ`;
+  const notesNow = () => (data.settings || {}).notes || NOTES, tagKey = k => k.normalize("NFC").trim().replace(/\s+/g, " ").toLocaleLowerCase("vi");
+  function notesTags(id, you) { // you: anh, chị, chú, cô, or "" to use the customer's first name
+    const t = row(data, "trips", id), name = firstName((row(data, "customers", t.customer_id) || {}).name), y = you || name;
+    return { "tên khách": you ? `${you} ${name}`.trim() : name, "khách": y, "mình": SELF[you] || "mình", "nhận xe": t.start ? when(t.start, t.start_time) : "…", "trả xe": t.end ? when(t.end, t.end_time) : "…",
+      "giới hạn km": t.days ? dots(Calc.KM_DAY * t.days) : "…", "số ngày": String(t.days || "…"), "phí sạc": String(Calc.RATE), "phí sạc 100km": dots(Calc.RATE * 100) };
+  }
+  const fillNotes = (text, tags) => text.replace(/\{([^{}\n]*)\}/g, (all, k) => tags[tagKey(k)] ?? all);
+  const notesText = (id, you) => fillNotes(notesNow(), notesTags(id, you));
+  function editNotes(id, you, done) {
+    const d = document.createElement("dialog"), q = s => d.querySelector(s), tags = notesTags(id, you); let was = notesNow();
+    d.className = "share"; d.setAttribute("aria-label", "Sửa mẫu tin nhắn"); d.innerHTML = `<form><header><h1>Sửa mẫu tin nhắn</h1><button type="button" class="btn" data-x>Đóng</button></header>
+      <div class="sec"><p class="mut">Mẫu này dùng cho mọi chuyến. Chữ trong ngoặc { } sẽ tự thay theo từng khách.</p><textarea rows="14" aria-label="Mẫu tin nhắn"></textarea>
+      <h2>Chèn vào chỗ con trỏ</h2><div class="you">${Object.keys(tags).map(k => `<button type="button" class="btn" data-tag="${k}">{${k}}</button>`).join("")}</div>
+      <h2>Xem trước với chuyến này</h2><pre></pre>
+      <div class="links"><button type="button" class="btn p" data-save>Lưu mẫu</button><button type="button" class="btn" data-orig>Về mẫu gốc</button></div></div></form>`;
+    const box = q("textarea"), show = () => { q("pre").textContent = fillNotes(box.value, tags); }; box.value = was; box.oninput = show; show();
+    d.querySelectorAll("[data-tag]").forEach(b => b.onclick = () => { box.setRangeText(`{${b.dataset.tag}}`, box.selectionStart, box.selectionEnd, "end"); box.focus(); show(); });
+    q("[data-orig]").onclick = async () => { if (box.value === NOTES || await ask("Đưa nội dung về mẫu gốc? Mẫu chỉ thay đổi sau khi bấm «Lưu mẫu».")) { box.value = NOTES; show(); } };
+    q("[data-save]").onclick = async e => {
+      const text = box.value.trim(), b = e.currentTarget; if (!text) return toast("Mẫu đang trống");
+      const odd = [...new Set((text.match(/\{[^{}\n]*\}/g) || []).filter(x => !(tagKey(x.slice(1, -1)) in tags)))];
+      if (odd.length && !await ask(`App không hiểu ${odd.join(", ")} nên sẽ để nguyên trong tin nhắn.\n\nVẫn lưu?`)) return;
+      b.disabled = true; box.readOnly = true;
+      try { await change(x => { x.settings = { ...x.settings, notes: text === NOTES ? "" : text }; return { ok: true }; }); was = box.value; d.close(); toast("✓ Đã lưu mẫu"); done(); }
+      catch (x) { toast(x.message); } b.disabled = false; box.readOnly = false;
+    };
+    const leave = async () => { if (box.readOnly) return; if (box.value === was || await ask("Bỏ phần vừa sửa?")) d.close(); };
+    q("form").onsubmit = e => e.preventDefault(); q("[data-x]").onclick = leave; d.oncancel = e => { if (e.target === d) { e.preventDefault(); leave(); } }; d.onclose = () => d.remove(); document.body.append(d); d.showModal();
   }
   function shareNotes(id) {
-    const t = row(data, "trips", id), name = firstName((row(data, "customers", t.customer_id) || {}).name), d = document.createElement("dialog"), q = s => d.querySelector(s);
+    const t = row(data, "trips", id), name = firstName((row(data, "customers", t.customer_id) || {}).name), d = document.createElement("dialog"), q = s => d.querySelector(s); let you = null, made = "";
     const miss = [!(t.start && t.start_time) && "giờ nhận xe", !(t.end && t.end_time) && "giờ trả xe", !t.days && "số ngày thuê"].filter(Boolean);
     d.className = "share"; d.setAttribute("aria-label", "Lưu ý cho khách"); d.innerHTML = `<form><header><h1>Lưu ý cho khách</h1><button type="button" class="btn" data-x>Đóng</button></header>
       <div class="sec"><h2>Gọi khách là</h2><div class="you">${[...Object.keys(SELF), ...(name ? [""] : [])].map(y => `<button type="button" class="btn" aria-pressed="false" data-you="${y}">${esc(y || name)}</button>`).join("")}</div>
       ${miss.length ? `<div class="warn">Chuyến này chưa có ${miss.join(", ")}.</div>` : ""}
-      <p class="mut" data-hint>Chọn cách gọi để tạo tin nhắn.</p><textarea rows="16" aria-label="Tin nhắn cho khách" hidden></textarea><button type="button" class="btn p" data-copy hidden>Copy</button></div></form>`;
+      <p class="mut" data-hint>Chọn cách gọi để tạo tin nhắn.</p><textarea rows="16" aria-label="Tin nhắn cho khách" hidden></textarea><div class="links"><button type="button" class="btn p" data-copy hidden>Copy</button>${ro() ? "" : '<button type="button" class="btn" data-tpl>Sửa mẫu</button>'}</div></div></form>`;
     const box = q("textarea");
-    d.querySelectorAll("[data-you]").forEach(b => b.onclick = () => { d.querySelectorAll("[data-you]").forEach(x => { x.classList.toggle("p", x === b); x.setAttribute("aria-pressed", x === b); }); box.value = notesText(id, b.dataset.you); box.hidden = q("[data-copy]").hidden = false; q("[data-hint]").textContent = "Bạn có thể sửa chữ trước khi copy."; });
+    d.querySelectorAll("[data-you]").forEach(b => b.onclick = () => { d.querySelectorAll("[data-you]").forEach(x => { x.classList.toggle("p", x === b); x.setAttribute("aria-pressed", x === b); }); you = b.dataset.you; box.value = made = notesText(id, you); box.hidden = q("[data-copy]").hidden = false; q("[data-hint]").textContent = ro() ? "Bạn có thể sửa chữ trước khi copy." : "Sửa ở đây chỉ áp dụng cho tin này. Bấm «Sửa mẫu» để đổi cho mọi chuyến."; });
     q("[data-copy]").onclick = async () => { try { await navigator.clipboard.writeText(box.value); toast("✓ Đã copy"); } catch { box.select(); toast("Không copy được, hãy giữ vào chữ để copy"); } };
+    if (q("[data-tpl]")) q("[data-tpl]").onclick = async () => {
+      if (you !== null && box.value !== made && !await ask("Tin này đang có chỗ sửa riêng. Khi lưu mẫu mới, tin sẽ được tạo lại và mất chỗ sửa đó.\n\nTiếp tục?")) return;
+      editNotes(id, you ?? "anh", () => { if (you !== null) box.value = made = notesText(id, you); });
+    };
     q("form").onsubmit = e => e.preventDefault(); q("[data-x]").onclick = () => d.close(); d.onclose = () => d.remove(); document.body.append(d); d.showModal();
   }
   function shareTrip(id) {
