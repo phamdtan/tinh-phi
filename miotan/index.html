@@ -233,6 +233,7 @@ const V = {
     <section class="sec"><h2>Bảng tính giá</h2>${t.unit_price ? kv("Đơn giá", vnd(t.unit_price) + "/ngày" + (t.days ? ` × ${t.days}` : "")) : ""}${m("Thành tiền", t.total)}${m(t.deposit ? depL(t.source, t.status) : "Giữ chỗ", t.deposit)}${m("Thanh toán khi nhận xe", t.collect)}${t.surcharge ? m("Phụ thu giao sớm/trả muộn", t.surcharge) : ""}${t.discount ? m("Giảm giá", -t.discount) : ""}${kv(t.paid_start != null && Calc.left(t) ? "Tổng tiền thuê phải thu" : "Thu khi nhận xe", vnd(Calc.pickup(t)), "t")}${t.paid_start != null && Calc.left(t) ? kv("Đã thu khi giao xe", vnd(t.paid_start)) + kv(t.status === "xong" ? "Đã thu khi trả xe" : "Còn thu khi trả xe", `<span style="color:var(--${t.status === "xong" ? "good" : "warn"})">${vnd(Calc.left(t))}</span>`) : ""}${mio ? m("Cộng ví chủ xe", t.wallet) : ""}</section>
     ${gallery(t, "truoc", "Trước chuyến")}${gallery(t, "sau", "Sau chuyến")}
     <section class="sec"><h2>Số km và phí sạc</h2>${kv("ODO nhận", t.odo_start ? dots(t.odo_start) + " km" : "–")}${kv("ODO trả", t.odo_end ? dots(t.odo_end) + " km" : "–")}${km != null ? kv("Đã đi", `${dots(km)} km${lim ? ` / ${dots(lim)} km` : ""}`) : ""}${kv("Phí sạc thu khách", t.charge == null ? "–" : vnd(t.charge))}${Calc.overKm(t) ? kv(`Vượt giới hạn ${dots(Calc.overKm(t))} km`, t.over_fee ? vnd(t.over_fee) : "Không thu") : ""}${kv(t.status === "xong" ? "Doanh thu" : "Doanh thu dự kiến", vnd(t.status === "huy" ? Calc.revenue(t) : Calc.full(t)), "t")}${t.etc_fee || t.clean_fee ? `<p class="mut" style="margin:8px 0 0">Thu hộ, không tính vào doanh thu: ${[t.etc_fee && "ETC " + vnd(t.etc_fee), t.clean_fee && "vệ sinh " + vnd(t.clean_fee)].filter(Boolean).join(", ")}</p>` : ""}${t.status === "xong" ? '<div class="links"><button class="btn" data-step="xong">Tính phí</button></div>' : ""}</section>
+    ${t.status === "xong" ? `<section class="sec"><h2>Cho 2</h2>${twoRows(t).map(([l, v, b]) => kv(l, vnd(v), b ? "t" : "")).join("")}<div class="links"><button class="btn" data-two="${t.id}">Copy</button></div></section>` : ""}
     ${gallery(t, "giayto", "Ảnh giấy tờ, đơn thuê")}${gallery(t, "hopdong", "Hợp đồng")}
     <section class="sec"><h2>Hợp đồng, lịch, gửi thông tin</h2>${actions(t)}</section>${t.note ? `<section class="sec"><h2>Ghi chú</h2><div style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(t.note)}</div></section>` : ""}
     ${asking ? `<div class="go"><button class="btn p" data-step="${next(t, need)[0]}">${next(t, need)[1]}</button></div>` : t.status === "coc" ? `<div class="go"><button class="btn p" data-step="thue">Giao xe</button></div>` : t.status === "thue" ? `<div class="go"><button class="btn p" data-step="xong">Nhận lại xe, tính phí</button></div>` : ""}</div>`;
@@ -505,8 +506,20 @@ function handOver(t) {
 // ---- return: Tính phí (same QR, ETC reader and text as the iPhone calculator)
 const MERCHANT = "0010A00000072701240006970407011024012001670208QRIBFTTA";   // Techcombank 2401200167
 const sp = v => String(v).replace(/\B(?=(\d{3})+(?!\d))/g, " ");
+// "Cho 2" on a finished trip: how its revenue adds up. The amounts above the last line always sum to Calc.revenue.
+function twoRows(t) {
+  const km = t.odo_start && t.odo_end ? t.odo_end - t.odo_start : null, mio = t.source === "mioto", r = [];
+  if (t.collect != null) r.push(["Thanh toán khi nhận xe", t.collect]);
+  if (t.surcharge) r.push(["Phụ thu giao sớm/trả muộn", t.surcharge]);
+  if (t.discount) r.push(["Giảm giá", -t.discount]);
+  r.push(["Tổng tiền thuê phải thu", Calc.pickup(t), 1]);
+  if (mio) r.push(["Cộng ví chủ xe", n(t.wallet)]); else if (t.deposit) r.push([depL(t.source, t.status), t.deposit]);
+  r.push([km > 0 && n(t.charge) === km * Calc.RATE ? `Phí sạc (${dots(km)} km × ${vnd(Calc.RATE)})` : "Phí sạc", n(t.charge)]);
+  if (t.over_fee) r.push(["Phí vượt giới hạn km", t.over_fee]);
+  r.push(["Doanh thu", Calc.revenue(t), 1]); return r;
+}
 async function copyText(text) {
-  try { await navigator.clipboard.writeText(text); } catch { const a = document.createElement("textarea"); a.value = text; a.style.cssText = "position:fixed;opacity:0"; $("#dlg").append(a); a.select(); a.setSelectionRange(0, text.length); document.execCommand("copy"); a.remove(); }
+  try { await navigator.clipboard.writeText(text); } catch { const a = document.createElement("textarea"); a.value = text; a.style.cssText = "position:fixed;opacity:0"; ($("#dlg").open ? $("#dlg") : document.body).append(a); a.select(); a.setSelectionRange(0, text.length); document.execCommand("copy"); a.remove(); }
 }
 function bill(t) {
   const done = t.status === "xong", paid = Calc.paidStart(t); let etc = { trips: [], missing: [] }; try { etc = Object.assign(etc, JSON.parse(t.etc_list)); } catch {}
@@ -613,7 +626,7 @@ const DO = { newtrip: newTrip, loan: () => loanForm({}), loantotal: loanTotal, s
 document.addEventListener("click", async e => {
   const b = e.target.closest("button"); if (!b) return; const d = b.dataset;
   if (d.v) go(d.v); else if (d.tidy) tidy(d.tidy.split(",").map(Number)); else if (d.tab) { F.tab = d.tab; draw(); } else if (d.day) { F.day = d.day; draw(); } else if (d.cm) { F.cm = d.cm; F.day = ""; draw(); } else if (d.calok) { const t = D.trips.find(t => t.id === +d.calok); b.disabled = true; api("/api/calfor", { list: [{ id: t.id, cal_for: t.status === "huy" ? null : Calc.calKey(t) }] }).then(load).then(() => toast("✓ Đã ghi nhận")).catch(x => { b.disabled = false; toast("Lỗi: " + x.message); }); } else if (d.media) viewer(+d.media); else if (d.edit) tripForm(D.trips.find(t => t.id === +d.edit)); else if (d.step) step(D.trips.find(t => t.id === +view.split("/")[1]), d.step);
-  else if (d.retry || d.drop) { const i = UP.findIndex(u => u.id === +(d.retry || d.drop)); if (i < 0) return; if (d.retry) { UP[i].error = ""; UP[i].p = 0; pump(); } else { if (!await ask(`Bạn chắc chắn muốn bỏ file chưa tải lên này?\n\n${UP[i].file.name}`)) return; UP.splice(i, 1); } draw(); } else if (d.do) DO[d.do](); else if (d.trip) { if (!await mayClose()) return; $("#dlg").close(); const t = D.trips.find(t => t.id === +d.trip); if (t && F.tab !== "cal") F.tab = LIVE(t) ? "now" : "old"; go("trip/" + d.trip); } else if (d.person) personForm(who(+d.person)); else if (d.led) ledForm(D.ledger.find(l => l.id === +d.led));
+  else if (d.retry || d.drop) { const i = UP.findIndex(u => u.id === +(d.retry || d.drop)); if (i < 0) return; if (d.retry) { UP[i].error = ""; UP[i].p = 0; pump(); } else { if (!await ask(`Bạn chắc chắn muốn bỏ file chưa tải lên này?\n\n${UP[i].file.name}`)) return; UP.splice(i, 1); } draw(); } else if (d.two) { await copyText(twoRows(D.trips.find(t => t.id === +d.two)).map(([l, v]) => `${l}: ${vnd(v)}`).join("\n")); toast("✓ Đã copy"); } else if (d.do) DO[d.do](); else if (d.trip) { if (!await mayClose()) return; $("#dlg").close(); const t = D.trips.find(t => t.id === +d.trip); if (t && F.tab !== "cal") F.tab = LIVE(t) ? "now" : "old"; go("trip/" + d.trip); } else if (d.person) personForm(who(+d.person)); else if (d.led) ledForm(D.ledger.find(l => l.id === +d.led));
   else if (d.to) go(d.to);
   else if (d.loan) loanForm(D.loan.find(l => l.id === +d.loan));
   else if (d.monthly) ledForm({ category: d.monthly, amount: -MONTHLY.find(m => m[0] === d.monthly)[1], months: today().slice(0, 7) }, -1);
